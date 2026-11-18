@@ -85,7 +85,7 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
     spans: list[Span] = []
     if region.walls:
         spans = _spans(builder, finish)
-        area, place = _wall_area(builder, spans)
+        area, place = _wall_area(builder, spans, region.except_)
     elif region.floor:
         area, place = _floor_area(builder, region.except_)
     else:
@@ -162,9 +162,28 @@ def _cutouts(builder: _Builder, span: Span) -> list[Polygon]:
     return holes
 
 
-def _wall_area(builder: _Builder, spans: list[Span]):
+def _standing(builder: _Builder, span: Span, item_ids: list[str]) -> list[Polygon]:
+    """Items standing against the wall, like a vanity: tile stops at their sides."""
+    holes = []
+    for item_id in item_ids:
+        item = builder.boxes.get(item_id)
+        if item is None:
+            raise Unresolved(f"'{item_id}', which the tile goes around, is not placed")
+        line = span.line
+        u = (item.center[0] - line.start[0]) * line.direction[0] + (
+            item.center[1] - line.start[1]
+        ) * line.direction[1]
+        half = item.half_extent(line.direction)
+        x0 = span.start + (u - half - span.u0)
+        x1 = span.start + (u + half - span.u0)
+        holes.append(box(x0, item.z, x1, item.z + item.height))
+    return holes
+
+
+def _wall_area(builder: _Builder, spans: list[Span], except_: list[str]):
     area = unary_union([box(s.start, s.z0, s.start + s.length, s.z1) for s in spans])
     holes = [h for s in spans for h in _cutouts(builder, s)]
+    holes += [h for s in spans for h in _standing(builder, s, except_)]
     if holes:
         area = area.difference(unary_union(holes))
 

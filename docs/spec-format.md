@@ -236,7 +236,8 @@ finishes:
 
 - Regions: `walls` (each with optional `start` and `end`, default the corners) between
   `bottom` and `top`; `floor: true`, minus the footprints in `except`; or the back of a
-  recess `opening`. Openings and built-in items on the wall are cut out.
+  recess `opening`. Openings and built-in items on the wall are cut out; on walls,
+  `except` also cuts out items standing against them, such as a vanity.
 - `field`: `pattern` is `grid` or `offset` (each row shifts by `offset` of a tile);
   `orientation` is `horizontal` (default) or `vertical`. On a floor, use
   `along: <wall>` to run the tile's length parallel to that wall.

@@ -217,3 +217,39 @@ def test_vertical_center_strip_and_floor_along_a_wall(tmp_path):
     floor_faces = [f for s in by_name(scene, "Tile/floor/") for f in s.faces]
     spans_y = [max(p[1] for p in f) - min(p[1] for p in f) for f in floor_faces]
     assert max(spans_y) == pytest.approx(23.62 * IN)
+
+
+def test_wall_tile_goes_around_items_standing_against_the_wall(tmp_path):
+    space = (
+        SPACE
+        + """
+  - id: base
+    phase: tile
+    region:
+      walls:
+        - { wall: top }
+      bottom: subfloor
+      top: { offset: 8, from: subfloor }
+      except: [cabinet]
+    field: { tile: plank, pattern: grid }
+""".replace("finishes:\n", "")
+    )
+    space = space.replace(
+        """    size: {width: 60, depth: 30, height: 15}
+finishes:""",
+        """    size: {width: 60, depth: 30, height: 15}
+  - id: cabinet
+    type: vanity-cabinet
+    phase: existing
+    back_to: top
+    plan:
+      - {offset: 0, from: top, to: near-edge}
+      - {offset: 0, from: left, to: near-edge}
+    size: {width: 30, depth: 21, height: 34}
+finishes:""",
+    )
+    scene = make_scene(tmp_path, space)
+    base = [s for s in scene.surfaces if s.name.startswith("Tile/base/")]
+    xs = [x for s in base for f in s.faces for x, _, _ in f]
+    assert min(xs) == pytest.approx(30 * IN)  # starts where the 30 in cabinet ends
+    assert max(xs) == pytest.approx(90 * IN)
