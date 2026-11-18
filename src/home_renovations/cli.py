@@ -11,7 +11,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from home_renovations import __version__, doctor
+from home_renovations import __version__, doctor, render
 from home_renovations.construction.checks import check_renovation
 from home_renovations.construction.geometry import Scene, build_scenes
 from home_renovations.findings import Finding, Severity, sort_findings
@@ -105,6 +105,43 @@ def _cmd_build(args: argparse.Namespace) -> int:
     return 0 if model else 1
 
 
+def _cmd_render(args: argparse.Namespace) -> int:
+    path = Path(args.renovation)
+    scenes, model, findings = _build(path)
+    if model is None:
+        print("The model could not be built, so there is nothing to render.")
+        _print_findings(findings, args.json)
+        return 1
+    out_dir = path / "build" / "renders"
+    outputs = []
+    for scene in scenes:
+        job = render.plan_job(scene, model, out_dir, samples=args.samples)
+        result = render.run_blender(job, path / "build" / f"render-{scene.space}.json")
+        done = [
+            line.split(" ", 1)[1]
+            for line in result.stdout.splitlines()
+            if line.startswith("RENDERED ")
+        ]
+        if result.returncode != 0 or len(done) != len(job["views"]):
+            print("Blender could not finish the renders. Its last messages:")
+            print("\n".join((result.stdout + result.stderr).splitlines()[-20:]))
+            return 1
+        outputs += done
+    if args.json:
+        print(
+            json.dumps(
+                {"renders": outputs, "findings": [f.to_dict() for f in sort_findings(findings)]},
+                indent=2,
+            )
+        )
+    else:
+        print("Renders:")
+        for output in outputs:
+            print(f"  {output}")
+        _print_findings(findings, False)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="homereno", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -123,6 +160,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_build.add_argument("renovation", help="path to the renovation folder")
     p_build.add_argument("--json", action="store_true", help="machine-readable output")
     p_build.set_defaults(func=_cmd_build)
+
+    p_render = sub.add_parser("render", help="build the model and render views of it")
+    p_render.add_argument("renovation", help="path to the renovation folder")
+    p_render.add_argument("--samples", type=int, default=128, help="render quality")
+    p_render.add_argument("--json", action="store_true", help="machine-readable output")
+    p_render.set_defaults(func=_cmd_render)
 
     return parser
 
