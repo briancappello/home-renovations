@@ -107,6 +107,10 @@ def test_grid_layout(room):
     cell_w, cell_h = compare._cell_size(plan)
     # Rows: the two light options. Columns: the three mirror options.
     assert grid.size == (260 + 3 * cell_w, 110 + 2 * cell_h)
+    # The rendered elevation shows in its cell; the missing perspective is a gray block.
+    elevation_w = compare._elevation_width(plan)
+    assert grid.getpixel((260 + elevation_w // 2, 110 + cell_h // 2)) == (70, 130, 180)
+    assert grid.getpixel((260 + elevation_w + 20, 110 + cell_h // 2)) == (238, 238, 238)
 
 
 def test_elevation_shows_only_the_wall_being_designed(room):
@@ -166,3 +170,13 @@ def test_study_can_choose_the_wall(room):
     view = plan.job["runs"][0]["views"][0]
     assert view["wall"] == "left"
     assert "IfcWall/left" in view["show_only"]
+
+
+def test_each_combination_has_an_elevation_and_a_perspective(room):
+    plan = compare.plan_compare(room, ["light-height", "mirror-height"])
+    for run, cell in zip(plan.job["runs"], [c for c in plan.cells if c.scene], strict=True):
+        elevation, perspective = run["views"]
+        assert "ortho_scale" in elevation and "ortho_scale" not in perspective
+        assert perspective["output"] == str(cell.perspective)
+        assert perspective["location"][2] == pytest.approx(1.6)  # eye height, in metres
+        assert "show_only" not in perspective  # the whole room is in the picture

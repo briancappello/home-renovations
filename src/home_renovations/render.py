@@ -16,6 +16,7 @@ M = 0.001  # millimetres to metres (Bonsai loads the model in metres)
 EYE_HEIGHT = 1600.0
 CORNER_INSET = 300.0
 RESOLUTION = (1600, 1000)
+PERSPECTIVE_RESOLUTION = (1200, 900)
 
 TYPE_MATERIALS = {
     "alcove-tub": "porcelain",
@@ -253,6 +254,44 @@ def _against(line, box: Box) -> bool:
     u = _along_wall(line, box.center)
     half = box.half_extent(line.direction)
     return -1.0 <= near <= IN_FRONT and u + half > 0 and u - half < line.length
+
+
+def perspective_view(scene: Scene, elevation: dict, output: Path) -> dict:
+    """What a person sees standing across the room from the wall in an elevation view,
+    at eye height, looking at the same area."""
+    line = next(w for w in scene.walls if w.id == elevation["wall"])
+    target = (elevation["look_at"][0] / M, elevation["look_at"][1] / M)
+    target_z = elevation["look_at"][2] / M
+    distance = max(_room_depth(scene, target, line.inward) - 150.0, 300.0)
+    camera = (target[0] + line.inward[0] * distance, target[1] + line.inward[1] * distance)
+    width, height = PERSPECTIVE_RESOLUTION
+    fit = elevation["ortho_scale"] / M * 1.15
+    lens = min(max(36.0 * distance / fit, 10.0), 50.0)
+    return {
+        "name": output.stem,
+        "location": _m((camera[0], camera[1], EYE_HEIGHT)),
+        "look_at": _m((target[0], target[1], target_z)),
+        "lens": lens,
+        "resolution": [width, height],
+        "hide": [],
+        "output": str(output),
+    }
+
+
+def _room_depth(scene: Scene, origin: Vec, direction: Vec) -> float:
+    """Distance from a point on one wall, straight across the room, to the next wall."""
+    best = math.inf
+    for wall in scene.walls:
+        d = wall.direction
+        denom = direction[0] * d[1] - direction[1] * d[0]
+        if abs(denom) < 1e-9:
+            continue
+        wx, wy = wall.start[0] - origin[0], wall.start[1] - origin[1]
+        t = (wx * d[1] - wy * d[0]) / denom
+        s = (wx * direction[1] - wy * direction[0]) / denom
+        if t > 1.0 and -1.0 <= s <= wall.length + 1.0:
+            best = min(best, t)
+    return best if best < math.inf else 2000.0
 
 
 def _m(point) -> list[float]:

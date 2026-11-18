@@ -26,6 +26,10 @@ class Cell:
     scene: Scene | None = None
     ifc: Path | None = None
 
+    @property
+    def perspective(self) -> Path:
+        return self.image.with_name(f"{self.image.stem}-perspective.png")
+
 
 @dataclass
 class Plan:
@@ -106,7 +110,8 @@ def plan_compare(path: Path, study_ids: list[str], samples: int = 96) -> Plan:
                 output=str(cell.image),
                 show_only=render.wall_objects(cell.scene, base["wall"]),
             )
-            runs.append(render.plan_run(cell.scene, cell.ifc, [view]))
+            perspective = render.perspective_view(cell.scene, base, cell.perspective)
+            runs.append(render.plan_run(cell.scene, cell.ifc, [view, perspective]))
     except ValueError as exc:
         for cell in drawable:
             cell.problems.append(str(exc))
@@ -152,11 +157,16 @@ def compose_grid(plan: Plan) -> Path:
             selection[col_study.id] = option
             cell = next(x for x in plan.cells if x.selection == selection)
             left = label_w + c * cell_w
-            if cell.image.is_file():
-                image = Image.open(cell.image).convert("RGB").resize((cell_w, cell_h))
-                grid.paste(image, (left, top))
-            else:
-                draw.rectangle((left, top, left + cell_w - 1, top + cell_h - 1), fill="#eeeeee")
+            elevation_w = _elevation_width(plan)
+            for path, x, w in (
+                (cell.image, left, elevation_w),
+                (cell.perspective, left + elevation_w, cell_w - elevation_w),
+            ):
+                if path.is_file():
+                    image = Image.open(path).convert("RGB").resize((w, cell_h))
+                    grid.paste(image, (x, top))
+                else:
+                    draw.rectangle((x, top, x + w - 1, top + cell_h - 1), fill="#eeeeee")
             for i, problem in enumerate(cell.problems[:3]):
                 draw.text(
                     (left + 10, top + cell_h - 30 - 26 * i),
@@ -170,9 +180,17 @@ def compose_grid(plan: Plan) -> Path:
     return plan.out
 
 
-def _cell_size(plan: Plan) -> tuple[int, int]:
+CELL_HEIGHT = 600
+
+
+def _elevation_width(plan: Plan) -> int:
     if plan.job:
         width, height = plan.job["runs"][0]["views"][0]["resolution"]
-        scale = 600 / height
-        return int(width * scale), 600
-    return 480, 600
+        return int(width * CELL_HEIGHT / height)
+    return 480
+
+
+def _cell_size(plan: Plan) -> tuple[int, int]:
+    """Each cell is the flat elevation, then the perspective beside it."""
+    width, height = render.PERSPECTIVE_RESOLUTION
+    return _elevation_width(plan) + int(width * CELL_HEIGHT / height), CELL_HEIGHT
