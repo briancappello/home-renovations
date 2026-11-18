@@ -1,7 +1,7 @@
 """Rebuild everything a renovation produces: the model, the renders, every comparison.
 
-The new build is made in a separate folder and swapped in only when all of it succeeds,
-so the build folder never mixes old and new output. A stamp records a fingerprint of
+The new build is made in a separate folder and moved into the build folder only when all
+of it succeeds; files the new build does not produce are removed. A stamp records a fingerprint of
 everything the output depends on: the renovation's files and the tool's own code.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,7 +26,7 @@ from home_renovations.spec.loader import load_renovation
 from home_renovations.spec.studies import comparison_groups
 
 STAMP = "STAMP.json"
-BUILD_FOLDERS = ("build", "build.new", "build.old")
+BUILD_FOLDERS = ("build", "build.new")
 TOOL_ROOT = Path(__file__).parent
 
 
@@ -145,9 +146,29 @@ def _build_into(path: Path, staging: Path, samples: int, run: Callable) -> Resul
 
 
 def _swap(path: Path, staging: Path) -> None:
-    build, old = path / "build", path / "build.old"
-    shutil.rmtree(old, ignore_errors=True)
-    if build.exists():
-        build.rename(old)
-    staging.rename(build)
-    shutil.rmtree(old, ignore_errors=True)
+    """Move the new build into place, keeping the existing folders.
+
+    Folders are reused rather than replaced, so a file browser or image viewer that has
+    one open sees the new files. Each file is replaced in one step; files the new build
+    does not have are removed.
+    """
+    build = path / "build"
+    build.mkdir(exist_ok=True)
+    keep = set()
+    for source in sorted(staging.rglob("*")):
+        target = build / source.relative_to(staging)
+        keep.add(target)
+        if source.is_dir():
+            if target.exists() and not target.is_dir():
+                target.unlink()
+            target.mkdir(exist_ok=True)
+        else:
+            if target.is_dir():
+                shutil.rmtree(target)
+            os.replace(source, target)
+    for leftover in sorted(build.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if leftover not in keep:
+            if leftover.is_dir():
+                shutil.rmtree(leftover)
+            else:
+                leftover.unlink()

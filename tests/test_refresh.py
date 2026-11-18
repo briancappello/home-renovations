@@ -103,3 +103,22 @@ def test_check_reports_stale_renders(room, capsys):
     main(["check", str(room), "--json"])
     ids = [f["id"] for f in json.loads(capsys.readouterr().out)]
     assert "renders-stale" in ids
+
+
+def test_refresh_keeps_the_same_folders_so_open_viewers_see_new_files(room):
+    refresh.refresh(room, run=fake_blender())
+    folders = [
+        room / "build",
+        room / "build" / "studies",
+        room / "build" / "studies" / "light-height",
+    ]
+    inodes = [f.stat().st_ino for f in folders]
+    stray = room / "build" / "studies" / "light-height" / "leftover.png"
+    stray.write_text("old")
+    gone = room / "build" / "scratch"
+    gone.mkdir()
+    (gone / "try.png").write_text("old")
+    refresh.refresh(room, run=fake_blender())
+    assert [f.stat().st_ino for f in folders] == inodes
+    assert not stray.exists() and not gone.exists()
+    assert (room / "build" / "studies" / "light-height" / "high.png").is_file()
