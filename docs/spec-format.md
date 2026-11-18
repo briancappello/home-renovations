@@ -73,15 +73,17 @@ walls:                      # clockwise, seen from above
       spacing: 16 in        # center to center, or list measured positions:
       # studs:
       #   - { offset: 15.25 in, from: left-corner, to: center }
-    openings:
-      - id: med-cab-recess
-        kind: recess        # window | door | recess | pass-through
-        phase: rough-in
-        width: 14 in
-        height: 24 in
-        depth: 3.5 in       # required for a recess
-        along: { offset: 30 in, from: left-corner, to: center }
-        up: { offset: 48 in, from: finished-floor, to: bottom }
+
+openings:
+  - id: med-cab-recess
+    wall: north
+    kind: recess            # window | door | recess | pass-through
+    phase: rough-in
+    width: 14 in
+    height: 24 in
+    depth: 3.5 in           # required for a recess
+    along: { offset: 30 in, from: left-corner, to: center }
+    up: { offset: 48 in, from: finished-floor, to: bottom }
 
 floor:
   layers:                   # bottom to top, on top of the subfloor

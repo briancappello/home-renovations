@@ -21,21 +21,22 @@ walls:
   - id: north
     length: 96
     framing: {stud: 2x4, spacing: 16 in}
-    openings:
-      - id: recess
-        kind: recess
-        phase: rough-in
-        width: 14
-        height: 24
-        depth: 3.5
-        along: {offset: 48, from: left-corner, to: center}
-        up: {offset: 48, from: subfloor, to: bottom}
   - id: east
     length: 60
   - id: south
     length: 96
   - id: west
     length: 60
+openings:
+  - id: recess
+    wall: north
+    kind: recess
+    phase: rough-in
+    width: 14
+    height: 24
+    depth: 3.5
+    along: {offset: 48, from: left-corner, to: center}
+    up: {offset: 48, from: subfloor, to: bottom}
 """
 
 
@@ -239,3 +240,19 @@ def test_cli_check_json(tmp_path, capsys):
 def test_cli_check_fails_on_errors(tmp_path, capsys):
     assert main(["check", str(tmp_path)]) == 1
     assert "no renovation.yaml" in capsys.readouterr().out
+
+
+def test_opening_on_tbd_wall_is_needed(tmp_path):
+    room = make_room(
+        tmp_path, "", walls=WALLS.replace("    wall: north\n    kind", "    wall: TBD\n    kind")
+    )
+    findings = run(room)
+    assert ids(findings, Severity.ERROR) == set()
+    assert any("which wall opening 'recess'" in f.summary for f in findings)
+
+
+def test_opening_on_unknown_wall_is_an_error(tmp_path):
+    room = make_room(
+        tmp_path, "", walls=WALLS.replace("    wall: north\n    kind", "    wall: attic\n    kind")
+    )
+    assert "unknown-wall" in ids(run(room), Severity.ERROR)

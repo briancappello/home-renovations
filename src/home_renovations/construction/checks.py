@@ -59,7 +59,7 @@ class Context:
     @property
     def items(self) -> set[str]:
         ids = {e.id for e in self.space.elements}
-        ids.update(o.id for w in self.space.walls for o in w.openings)
+        ids.update(o.id for o in self.space.openings)
         return ids
 
 
@@ -81,7 +81,7 @@ def check_renovation(renovation: Renovation, catalog: Catalog) -> list[Finding]:
 def _check_ids(ctx: Context) -> None:
     seen: dict[str, str] = {}
     entries = [(w.id, w.where) for w in ctx.space.walls]
-    entries += [(o.id, o.where) for w in ctx.space.walls for o in w.openings]
+    entries += [(o.id, o.where) for o in ctx.space.openings]
     entries += [(e.id, e.where) for e in ctx.space.elements]
     for item_id, where in entries:
         if item_id in seen:
@@ -195,14 +195,17 @@ def _check_walls(ctx: Context) -> None:
         )
         return
 
-    for wall in walls:
-        for opening in wall.openings:
-            _check_phase(ctx, opening.phase, opening.id, opening.where)
-            _check_position(ctx, opening.along, "along", opening.id, opening.where)
-            _check_position(ctx, opening.up, "up", opening.id, opening.where)
+    for opening in ctx.space.openings:
+        _check_phase(ctx, opening.phase, opening.id, opening.where)
+        _check_position(ctx, opening.along, "along", opening.id, opening.where)
+        _check_position(ctx, opening.up, "up", opening.id, opening.where)
+        wall = _check_wall_ref(ctx, opening.wall, opening.id, opening.where)
+        if wall:
             _check_fits_on_wall(ctx, wall, opening.along, opening.width, opening.id, opening.where)
             if opening.kind == "recess":
                 _check_recess(ctx, wall, opening)
+
+    for wall in walls:
         if wall.framing and wall.framing.studs:
             for stud in wall.framing.studs:
                 _check_position(ctx, stud, "along", wall.id, wall.framing.where)
@@ -361,7 +364,7 @@ def _check_floor_layers(ctx: Context) -> None:
 
 def _check_finished_floor_known(ctx: Context) -> None:
     heights = [_effective_up(ctx, e) for e in ctx.space.elements]
-    heights += [o.up for w in ctx.space.walls for o in w.openings]
+    heights += [o.up for o in ctx.space.openings]
     heights.append(ctx.space.ceiling)
     uses = [p for p in heights if p is not None and p.known and p.from_ == "finished-floor"]
     if uses and not ctx.space.floor_layers:
@@ -405,14 +408,14 @@ def _check_element(ctx: Context, element: Element) -> None:
     _check_size(ctx, element, ctype)
 
 
-def _check_wall_ref(ctx: Context, wall_id: str | None, key: str, element: Element) -> Wall | None:
+def _check_wall_ref(ctx: Context, wall_id: str | None, subject: str, where: str) -> Wall | None:
     if wall_id is None:
         ctx.add(
             "missing-value",
             Severity.ERROR,
-            f"Say which wall '{element.id}' is on ('{key}').",
-            element.id,
-            element.where,
+            f"Say which wall '{subject}' is on ('wall').",
+            subject,
+            where,
         )
         return None
     if wall_id == UNKNOWN_REF:
@@ -422,18 +425,18 @@ def _check_wall_ref(ctx: Context, wall_id: str | None, key: str, element: Elemen
         ctx.add(
             "unknown-wall",
             Severity.ERROR,
-            f"'{element.id}' refers to wall '{wall_id}', which does not exist. Walls: "
+            f"'{subject}' refers to wall '{wall_id}', which does not exist. Walls: "
             f"{', '.join(ctx.walls)}.",
-            element.id,
-            element.where,
+            subject,
+            where,
         )
     return wall
 
 
 def _check_wall_element(ctx: Context, element: Element, ctype: CatalogType) -> None:
-    wall = _check_wall_ref(ctx, element.wall, "wall", element)
+    wall = _check_wall_ref(ctx, element.wall, element.id, element.where)
     if element.fills:
-        if wall and element.fills not in {o.id for o in wall.openings}:
+        if wall and element.fills not in {o.id for o in ctx.space.openings if o.wall == wall.id}:
             ctx.add(
                 "unknown-opening",
                 Severity.ERROR,

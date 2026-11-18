@@ -33,10 +33,10 @@ from home_renovations.spec.model import (
 from home_renovations.spec.units import MM_PER, LengthError, is_tbd, parse_length
 
 RENOVATION_KEYS = {"renovation", "title", "default_unit", "phases", "spaces"}
-SPACE_KEYS = {"space", "ceiling", "walls", "floor", "elements"}
-WALL_KEYS = {"id", "length", "turn", "framing", "openings"}
+SPACE_KEYS = {"space", "ceiling", "walls", "openings", "floor", "elements"}
+WALL_KEYS = {"id", "length", "turn", "framing"}
 FRAMING_KEYS = {"stud", "spacing", "studs"}
-OPENING_KEYS = {"id", "kind", "phase", "width", "height", "depth", "along", "up"}
+OPENING_KEYS = {"id", "wall", "kind", "phase", "width", "height", "depth", "along", "up"}
 ELEMENT_KEYS = {
     "id",
     "type",
@@ -209,6 +209,10 @@ def _read_space(r: Reader, raw: Any, rel: str) -> Space:
         _read_wall(r, node, f"{rel} › walls › {i + 1}")
         for i, node in enumerate(r.items(data.get("walls"), f"{rel} › walls"))
     ]
+    openings = [
+        _read_opening(r, node, f"{rel} › openings › {i + 1}")
+        for i, node in enumerate(r.items(data.get("openings"), f"{rel} › openings"))
+    ]
     floor = r.mapping(data.get("floor") or {}, f"{rel} › floor", {"layers"})
     layers = [
         _read_layer(r, node, f"{rel} › floor › layers › {i + 1}")
@@ -218,7 +222,7 @@ def _read_space(r: Reader, raw: Any, rel: str) -> Space:
         _read_element(r, node, f"{rel} › elements › {i + 1}")
         for i, node in enumerate(r.items(data.get("elements"), f"{rel} › elements"))
     ]
-    return Space(space_id, rel, ceiling, walls, layers, elements)
+    return Space(space_id, rel, ceiling, walls, openings, layers, elements)
 
 
 def _read_wall(r: Reader, raw: Any, where: str) -> Wall:
@@ -240,11 +244,7 @@ def _read_wall(r: Reader, raw: Any, where: str) -> Wall:
         if ("framing" in data)
         else None
     )
-    openings = [
-        _read_opening(r, node, f"{where} › openings › {i + 1}", wall_id)
-        for i, node in enumerate(r.items(data.get("openings"), f"{where} › openings"))
-    ]
-    return Wall(wall_id, length, turn, framing, openings, where)
+    return Wall(wall_id, length, turn, framing, where)
 
 
 def _read_framing(r: Reader, raw: Any, where: str, wall_id: str) -> Framing | None:
@@ -283,10 +283,14 @@ def _read_framing(r: Reader, raw: Any, where: str, wall_id: str) -> Framing | No
     return Framing(stud, width, depth, spacing, studs, where)
 
 
-def _read_opening(r: Reader, raw: Any, where: str, wall_id: str) -> Opening:
+def _read_opening(r: Reader, raw: Any, where: str) -> Opening:
     data = r.mapping(raw, where, OPENING_KEYS)
     oid = r.text(data, "id", where) or "?"
-    where = where.rsplit(" › ", 2)[0] + f" › openings › {oid}"
+    where = where.rsplit(" › ", 1)[0] + f" › {oid}"
+    wall = data.get("wall")
+    if is_tbd(wall):
+        r.needed(f"{where} › wall", f"Needed: which wall opening '{oid}' is in.", oid)
+        wall = UNKNOWN_REF
     kind = r.text(data, "kind", where) or "?"
     if kind not in OPENING_KINDS:
         r.error(
@@ -297,6 +301,7 @@ def _read_opening(r: Reader, raw: Any, where: str, wall_id: str) -> Opening:
         )
     return Opening(
         id=oid,
+        wall=str(wall) if wall is not None else None,
         kind=kind,
         phase=r.text(data, "phase", where, required=False),
         width=r.length(data, "width", where, f"the width of opening '{oid}'", oid),
@@ -309,9 +314,7 @@ def _read_opening(r: Reader, raw: Any, where: str, wall_id: str) -> Opening:
             oid,
             required=kind == "recess",
         ),
-        along=r.position(
-            data, "along", where, f"where opening '{oid}' is along wall '{wall_id}'", oid
-        ),
+        along=r.position(data, "along", where, f"where opening '{oid}' is along its wall", oid),
         up=r.position(data, "up", where, f"how high opening '{oid}' is", oid),
         where=where,
     )

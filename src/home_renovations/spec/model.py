@@ -40,6 +40,7 @@ UNKNOWN = Position(None, UNKNOWN_REF, UNKNOWN_REF)
 @dataclass
 class Opening:
     id: str
+    wall: str | None
     kind: str
     phase: str | None
     width: float | None
@@ -66,7 +67,6 @@ class Wall:
     length: float | None
     turn: str
     framing: Framing | None
-    openings: list[Opening]
     where: str
 
 
@@ -101,6 +101,7 @@ class Space:
     file: str
     ceiling: Position | None
     walls: list[Wall]
+    openings: list[Opening]
     floor_layers: list[Layer]
     elements: list[Element]
 
