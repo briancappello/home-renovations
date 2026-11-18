@@ -23,6 +23,8 @@ needs a rule, add a check to `construction/` and let the skill relay the finding
 - Write the user's words to `brief.md` before translating them into the spec.
 - Run `homereno` commands with `--json`, and read the findings from that output.
 - Never ask the user to edit YAML, run commands, or read code.
+- After every change to the design, run `homereno refresh` and show the new output. The
+  user must never see renders from before a change.
 
 ## Planned skills
 

@@ -44,11 +44,16 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def plan_compare(path: Path, study_ids: list[str], samples: int = 96) -> Plan:
+def plan_compare(
+    path: Path, study_ids: list[str], samples: int = 96, out_root: Path | None = None
+) -> Plan:
+    """Plan renders of every combination of the studies' options. Output goes under
+    `out_root`, by default the scratch folder that `homereno refresh` clears."""
     renovation, findings = load_renovation(path)
     name = "+".join(study_ids)
-    out_dir = path / "build" / "studies" / slug(name)
-    plan = Plan([], [], None, path / "build" / "studies" / f"{slug(name)}.png")
+    out_root = out_root or path / "build" / "scratch"
+    out_dir = out_root / slug(name)
+    plan = Plan([], [], None, out_root / f"{slug(name)}.png")
     if renovation is None:
         plan.findings = findings
         return plan

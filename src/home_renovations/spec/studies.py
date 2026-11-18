@@ -2,6 +2,8 @@
 
     <renovation>/studies.yaml
 
+    compare:              # optional: studies rendered together, every combination
+      - [vanity-light-height, medicine-cabinet-height]
     studies:
       vanity-light-height:
         question: How far below the ceiling should the vanity light be?
@@ -49,6 +51,21 @@ class Study:
         return list(seen)
 
 
+def comparison_groups(root: Path, studies: list[Study]) -> list[list[str]]:
+    """Studies compared together (listed under `compare:`), then every other study alone."""
+    path = root / "studies.yaml"
+    raw = read_yaml(path, "studies.yaml")[0] if path.is_file() else {}
+    known = {s.id for s in studies}
+    groups = [
+        [str(i) for i in group if str(i) in known]
+        for group in (raw.get("compare") or [] if isinstance(raw, dict) else [])
+        if isinstance(group, list)
+    ]
+    groups = [g for g in groups if g]
+    grouped = {i for g in groups for i in g}
+    return groups + [[s.id] for s in studies if s.id not in grouped]
+
+
 def load_studies(root: Path) -> tuple[list[Study], list[Finding]]:
     path = root / "studies.yaml"
     if not path.is_file():
@@ -59,6 +76,16 @@ def load_studies(root: Path) -> tuple[list[Study], list[Finding]]:
     def error(where: str, summary: str, subject: str | None = None) -> None:
         findings.append(Finding("bad-study", Severity.ERROR, summary, subject, where))
 
+    if isinstance(raw, dict):
+        for key in raw.keys() - {"studies", "compare"}:
+            error(
+                f"studies.yaml › {key}",
+                f"'{key}' is not a setting here. Allowed: compare, studies.",
+            )
+        for group in raw.get("compare") or []:
+            for study_id in group if isinstance(group, list) else [group]:
+                if study_id not in (raw.get("studies") or {}):
+                    error("studies.yaml › compare", f"'{study_id}' in 'compare' is not a study.")
     entries = raw.get("studies") if isinstance(raw, dict) else None
     if not isinstance(entries, dict):
         error("studies.yaml", "studies.yaml should have a 'studies' section with named studies.")

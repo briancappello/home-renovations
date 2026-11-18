@@ -133,11 +133,21 @@ Project data lives outside this repository, one folder per house:
 |---|---|---|
 | `homereno doctor` | done | Check that required tools are installed |
 | `homereno check <renovation>` | done | Validate a spec and list findings |
-| `homereno build <renovation>` | done | Write the IFC model |
-| `homereno render <renovation>` | done | Cutaway, plan, and interior renders |
+| `homereno refresh <renovation>` | done | Rebuild everything: model, renders, and every study comparison (`render` is the same) |
+| `homereno build <renovation>` | done | Write the IFC model to `build/scratch/` |
 | `homereno open <renovation>` | done | Open the model in Blender to explore it |
-| `homereno compare <renovation> <study>...` | done | Render every combination of design options |
+| `homereno compare <renovation> <study>...` | done | Try a comparison in `build/scratch/` |
 | `homereno draw <renovation> [--phase]` | planned | Produce drawing sheets per phase |
+
+## The build folder
+
+`<renovation>/build/` is only ever replaced as a whole. `homereno refresh` builds the
+model, the overview renders, and a comparison for every study (studies listed together
+under `compare:` in `studies.yaml` share one grid) into a new folder, and swaps it in only
+when everything succeeded. `build/STAMP.json` holds a fingerprint of the renovation's
+files and the tool's code; `homereno check` reports when the renders are out of date.
+One-off output (`build`, `open`, `compare`) goes to `build/scratch/`, which the next
+refresh removes.
 
 ## Agent skills
 

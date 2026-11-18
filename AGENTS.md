@@ -11,6 +11,8 @@ Read `docs/architecture.md` before changing code.
 - User-facing text (findings, `doctor` output) is plain language for non-experts.
 - Every command must support `--json`.
 - Keep `ifcopenshell` pinned to the version Bonsai bundles.
+- After changing a renovation's spec, or the tool, run `homereno refresh` on the
+  renovation before showing anything. Never present renders from before the change.
 
 Run before committing:
 
