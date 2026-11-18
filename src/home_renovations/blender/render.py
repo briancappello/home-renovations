@@ -23,6 +23,7 @@ MATERIALS = {
     "stone": ((0.80, 0.80, 0.78), 0.25, 0.0, 0.0),
     "chrome": ((0.90, 0.90, 0.90), 0.1, 1.0, 0.0),
     "glass": ((0.80, 0.90, 0.95), 0.05, 0.0, 0.0),
+    "mirror": ((0.92, 0.92, 0.92), 0.02, 1.0, 0.0),
     "light": ((1.0, 0.95, 0.85), 0.5, 0.0, 8.0),
     "framing": ((0.76, 0.62, 0.42), 0.8, 0.0, 0.0),
     "neutral": ((0.70, 0.70, 0.70), 0.6, 0.0, 0.0),
@@ -124,6 +125,8 @@ def add_area_light(scene, light) -> None:
     data.size = light["size"]
     obj = bpy.data.objects.new(light["name"], data)
     obj.location = light["location"]
+    # Stand-in lights only light the scene; they must not show up in mirrors.
+    obj.visible_glossy = light.get("reflected", True)
     scene.collection.objects.link(obj)
 
 

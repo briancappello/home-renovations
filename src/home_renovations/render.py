@@ -22,7 +22,7 @@ TYPE_MATERIALS = {
     "vessel-sink": "porcelain",
     "vanity-cabinet": "wood",
     "countertop": "stone",
-    "recessed-medicine-cabinet": "glass",
+    "recessed-medicine-cabinet": "mirror",
     "sliding-tub-door": "glass",
     "window": "glass",
     "faucet": "chrome",
@@ -71,6 +71,7 @@ def plan_run(scene: Scene, ifc: Path, views: list[dict]) -> dict:
             "location": _m((center[0], center[1], scene.ceiling_z - 150.0)),
             "watts": 35.0,
             "size": span * 0.3 * M,
+            "reflected": False,  # a stand-in for room lighting, not a real fixture
         }
     ]
     return {"ifc": str(ifc), "materials": materials, "lights": lights, "views": views}

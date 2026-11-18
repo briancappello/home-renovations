@@ -89,3 +89,10 @@ def test_open_in_blender_launches_detached(monkeypatch):
     assert cmd[0] == "/usr/bin/blender" and "--background" not in cmd
     assert cmd[-1] == "/x/model.ifc" and cmd[2].endswith("open.py")
     assert kwargs["start_new_session"] is True
+
+
+def test_stand_in_light_is_not_reflected_and_cabinet_is_a_mirror(tmp_path):
+    job = render.plan_job(scene(tmp_path), Path("model.ifc"), Path("out"))
+    (run,) = job["runs"]
+    assert all(light["reflected"] is False for light in run["lights"])
+    assert render.TYPE_MATERIALS["recessed-medicine-cabinet"] == "mirror"
