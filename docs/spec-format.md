@@ -172,7 +172,10 @@ studies:
       low:  { vanity-light.up: { offset: 18 in, from: ceiling, to: top } }
     chosen: high                 # optional: used in normal builds
     frame: [vanity-light, sink]  # optional: what `homereno compare` shows
+    wall: vanity-wall            # optional: the wall it looks at (default: most items)
 ```
+
+`frame` can name items and finishes.
 
 - A study without `chosen` is reported as an open decision by `homereno check`.
 - `homereno compare <renovation> <study> [<study> ...]` renders every combination of the
@@ -235,9 +238,11 @@ finishes:
   `bottom` and `top`; `floor: true`, minus the footprints in `except`; or the back of a
   recess `opening`. Openings and built-in items on the wall are cut out.
 - `field`: `pattern` is `grid` or `offset` (each row shifts by `offset` of a tile);
-  `orientation` is `horizontal` (default) or `vertical`.
+  `orientation` is `horizontal` (default) or `vertical`. On a floor, use
+  `along: <wall>` to run the tile's length parallel to that wall.
 - Features are laid first, in order; the field fills the rest. `border` runs along the
-  chosen `sides` (default all); `band` is a strip starting at `at`. `width` defaults to
+  chosen `sides` (default all); `band` is a strip across, starting at `at`, or a strip up
+  one wall, with `wall` and `center` (for example `{ offset: 16 in, from: left-corner }`). `width` defaults to
   the tile's width, or 2 in for a mosaic.
 - Tile faces in one finish sit flush: thinner tile is built up to the thickest.
 
