@@ -555,7 +555,12 @@ def _feature(r: Reader, raw: Any, where: str, subject: str) -> Feature | None:
     if kind == "band":
         data = r.mapping(value, here, BAND_KEYS)
         tile = r.text(data, "tile", here)
-        width = r.length(data, "width", here, "the height of the band", subject, required=False)
+        fill = data.get("width") == "fill"
+        width = (
+            None
+            if fill
+            else r.length(data, "width", here, "the height of the band", subject, required=False)
+        )
         at = _mark(r, data.get("at"), f"{here} › at", "where the band starts", subject)
         wall = data.get("wall")
         center = _mark(
@@ -571,7 +576,16 @@ def _feature(r: Reader, raw: Any, where: str, subject: str) -> Feature | None:
             )
         if tile is None:
             return None
-        return Feature("band", tile, (), width, at, None if wall is None else str(wall), center)
+        if fill and wall is None:
+            r.error(
+                "bad-feature",
+                f"{here} › width",
+                "'width: fill' works for bands that run up a wall.",
+                subject,
+            )
+        return Feature(
+            "band", tile, (), width, at, None if wall is None else str(wall), center, fill
+        )
     r.error("bad-feature", where, f"'{kind}' is not a feature. Use: border, band.", subject)
     return None
 

@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 from shapely.geometry import Polygon
 
-from home_renovations.construction.finishes import FLOOR_SETTING, WALL_SETTING
+from home_renovations.construction.finishes import BOARD, FLOOR_SETTING, WALL_SETTING
 from home_renovations.construction.geometry import build_scenes
 from home_renovations.library import load_catalog
 from home_renovations.spec.loader import load_renovation
@@ -252,4 +252,30 @@ finishes:""",
     base = [s for s in scene.surfaces if s.name.startswith("Tile/base/")]
     xs = [x for s in base for f in s.faces for x, _, _ in f]
     assert min(xs) == pytest.approx(30 * IN)  # starts where the 30 in cabinet ends
-    assert max(xs) == pytest.approx(90 * IN)
+    assert max(xs) == pytest.approx(90 * IN - BOARD)  # the right wall's board is in the way
+
+
+def test_center_strip_fills_between_whole_tiles_on_a_short_wall(tmp_path):
+    # Shower walls: right (30 in of it, the alcove end) and bottom (60 in). The right wall
+    # butts into the bottom wall's tile, so it loses that finished face at the corner.
+    space = SPACE.replace(
+        "    field: { tile: marble, offset: 1/3 }\n    features:\n"
+        "      - band: { tile: mosaic, at: { offset: 48 in, from: subfloor } }",
+        "    field: { tile: marble, offset: 1/3, orientation: vertical }\n    features:\n"
+        "      - band: { tile: plank, width: fill, wall: right, center: middle }",
+    )
+    scene = make_scene(tmp_path, space)
+    shower = by_name(scene, "Tile/shower/")
+    face = WALL_SETTING + 10.0  # flush with the thickest tile, the 10 mm plank
+    usable = 30 * IN - face  # the bottom wall's tile face takes the corner
+    marble_w = 11.81 * IN
+    strip = usable - 2 * (marble_w + IN / 8)
+    planks = [f for s in shower if s.tile == "plank" for f in s.faces]
+    ys = [y for f in planks for _, y, _ in f]
+    # The right wall runs down at x = 90; its alcove part is y = 30 down to y = 0 + face.
+    assert max(ys) - min(ys) == pytest.approx(strip, abs=0.01)
+    assert (max(ys) + min(ys)) / 2 == pytest.approx(face + usable / 2, abs=0.01)
+    # Both marble columns beside it are whole: 11.81 in wide.
+    right_marble = [f for s in shower if s.tile == "marble" and s.wall == "right" for f in s.faces]
+    widths = {round(max(p[1] for p in f) - min(p[1] for p in f), 2) for f in right_marble}
+    assert widths == {round(marble_w, 2)}

@@ -243,7 +243,11 @@ finishes:
   `along: <wall>` to run the tile's length parallel to that wall.
 - Features are laid first, in order; the field fills the rest. `border` runs along the
   chosen `sides` (default all); `band` is a strip across, starting at `at`, or a strip up
-  one wall, with `wall` and `center` (for example `{ offset: 16 in, from: left-corner }`). `width` defaults to
+  one wall, with `wall` and `center` (for example `{ offset: 16 in, from: left-corner }`,
+  or `middle`). `width: fill` makes a strip up a wall exactly as wide as the space left
+  between whole field tiles on both sides; tile is ripped to that width.
+- Each wall is laid out on its own. At inside corners, the longer wall runs through and
+  the shorter one butts against its tile; an untiled wall still has its board. `width` defaults to
   the tile's width, or 2 in for a mosaic.
 - Tile faces in one finish sit flush: thinner tile is built up to the thickest.
 

@@ -15,7 +15,15 @@ from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 from home_renovations.construction.errors import Unresolved
-from home_renovations.construction.tiling import Band, Border, Piece, lay_out, polygons
+from home_renovations.construction.tiling import (
+    Band,
+    Border,
+    Piece,
+    lay_features,
+    lay_field,
+    lay_out,
+    polygons,
+)
 from home_renovations.findings import Severity
 from home_renovations.spec.model import Feature, Finish, Mark
 
@@ -24,10 +32,13 @@ if TYPE_CHECKING:
 
 # Distance from the stud face to the back of wall tile: 1/2 in board + 1/8 in thinset.
 WALL_SETTING = 15.9
+# Board on walls (cement board or drywall), at inside corners.
+BOARD = 12.7
 # Distance from the subfloor to the back of floor tile: 1/4 in underlayment + thinset.
 FLOOR_SETTING = 9.5
 GROUT_RECESS = 1.0  # grout sits slightly below the tile face
 DEFAULT_STRIP = 50.8  # 2 in: mosaic borders and bands without a width
+MIN_FILL = 25.4  # a 'fill' strip is at least 1 in wide
 
 
 @dataclass
@@ -52,10 +63,17 @@ class Span:
     z0: float
     z1: float
     start: float  # where this wall starts in the unfolded strip
+    trim0: float = 0.0  # lost at the start to the finished face of the wall at the corner
+    trim1: float = 0.0  # lost at the end
 
     @property
     def length(self) -> float:
         return self.u1 - self.u0
+
+    @property
+    def usable(self) -> tuple[float, float]:
+        """Where tile can go, in the unfolded strip."""
+        return (self.start + self.trim0, self.start + self.length - self.trim1)
 
 
 def build_surfaces(builder: _Builder) -> list[Surface]:
@@ -91,8 +109,8 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
     else:
         area, place = _recess_area(builder, region.opening)
 
-    features = [_feature(builder, f, spans) for f in finish.features]
     field = (finish.field, builder.tiles[finish.field.tile]) if finish.field else None
+    features = [_feature(builder, f, spans, field) for f in finish.features]
     axis = None
     if finish.field and finish.field.along:
         line = builder.lines.get(finish.field.along)
@@ -101,7 +119,16 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
                 f"wall '{finish.field.along}', which the tile runs along, is not known"
             )
         axis = line.direction
-    pieces = lay_out(area, field, features, field_axis=axis)
+    if spans and field is not None:
+        # Each wall is laid out on its own, from its own edges, the way a tiler works.
+        pieces, remaining = lay_features(area, features)
+        for span in spans:
+            x0, x1 = span.usable
+            on_wall = remaining.intersection(box(x0, -1e9, x1, 1e9))
+            for part in polygons(on_wall):
+                pieces += lay_field(part, field[0], field[1])
+    else:
+        pieces = lay_out(area, field, features, field_axis=axis)
 
     grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
     surfaces = _group(finish, pieces, place, builder)
@@ -140,7 +167,35 @@ def _spans(builder: _Builder, finish: Finish) -> list[Span]:
         u0, u1 = max(min(u0, u1), 0.0), min(max(u0, u1), line.length)
         spans.append(Span(line, u0, u1, z0, z1, start))
         start += u1 - u0
-    return spans
+    return [_trimmed(builder, finish, spans, i) for i in range(len(spans))]
+
+
+def _trimmed(builder: _Builder, finish: Finish, spans: list[Span], index: int) -> Span:
+    """Allow for the wall surfaces at inside corners.
+
+    Where two tiled walls meet, the longer one runs through and the shorter one butts
+    against its tile face. An untiled wall at an inside corner still has its board.
+    """
+    span = spans[index]
+    walls = builder.space.walls
+    order = [w.id for w in walls]
+    i = order.index(span.line.id)
+    lengths = {s.line.id: (s.length, n) for n, s in enumerate(spans)}
+    face = _face_depth(builder, finish)
+
+    def allowance(neighbour: str) -> float:
+        if neighbour not in lengths:
+            return BOARD
+        mine, other = (span.length, index), lengths[neighbour]
+        runs_through = mine[0] > other[0] or (mine[0] == other[0] and mine[1] < other[1])
+        return BOARD if runs_through else face
+
+    trim0 = trim1 = 0.0
+    if span.u0 <= 0.5 and walls[i - 1].turn == "right":  # an inside corner at the start
+        trim0 = allowance(order[i - 1])
+    if span.u1 >= span.line.length - 0.5 and walls[i].turn == "right":
+        trim1 = allowance(order[(i + 1) % len(order)])
+    return Span(span.line, span.u0, span.u1, span.z0, span.z1, span.start, trim0, trim1)
 
 
 def _cutouts(builder: _Builder, span: Span) -> list[Polygon]:
@@ -181,7 +236,7 @@ def _standing(builder: _Builder, span: Span, item_ids: list[str]) -> list[Polygo
 
 
 def _wall_area(builder: _Builder, spans: list[Span], except_: list[str]):
-    area = unary_union([box(s.start, s.z0, s.start + s.length, s.z1) for s in spans])
+    area = unary_union([box(s.usable[0], s.z0, s.usable[1], s.z1) for s in spans])
     holes = [h for s in spans for h in _cutouts(builder, s)]
     holes += [h for s in spans for h in _standing(builder, s, except_)]
     if holes:
@@ -260,7 +315,23 @@ def _recess_area(builder: _Builder, opening_id: str | None):
     return area, place
 
 
-def _feature(builder: _Builder, feature: Feature, spans: list[Span]) -> Band | Border:
+def _fill_width(field: tuple | None, available: float) -> float:
+    """Width left for a center strip with whole field tiles on both sides. A tile strip
+    is ripped to this width."""
+    if field is None:
+        raise Unresolved("a 'fill' band needs field tile to fill around")
+    layout, tile = field
+    across = tile.width if layout.orientation == "vertical" else tile.length
+    step = across + tile.grout_width
+    per_side = int((available - MIN_FILL) / 2 // step)
+    if per_side < 1:
+        raise Unresolved("the wall is too narrow for whole tiles beside the strip")
+    return available - 2 * per_side * step
+
+
+def _feature(
+    builder: _Builder, feature: Feature, spans: list[Span], field_tile: tuple | None = None
+) -> Band | Border:
     tile = builder.tiles[feature.tile]
     width = feature.width or (DEFAULT_STRIP if tile.mosaic else tile.width)
     if feature.kind == "band" and feature.wall is not None:
@@ -269,8 +340,14 @@ def _feature(builder: _Builder, feature: Feature, spans: list[Span]) -> Band | B
             raise Unresolved(
                 f"its band is on wall '{feature.wall}', which this tile does not cover"
             )
-        center = _mark_u(builder, feature.center, span.line)
-        return Band(tile, span.start + (center - span.u0) - width / 2, width, vertical=True)
+        x0, x1 = span.usable
+        if feature.center.datum == "middle":
+            middle = (x0 + x1) / 2 + (feature.center.offset or 0.0)
+        else:
+            middle = span.start + (_mark_u(builder, feature.center, span.line) - span.u0)
+        if feature.fill:
+            width = _fill_width(field_tile, x1 - x0)
+        return Band(tile, middle - width / 2, width, vertical=True)
     if feature.kind == "band":
         return Band(tile, _mark_z(builder, feature.at), width)
     return Border(tile, feature.sides, width)

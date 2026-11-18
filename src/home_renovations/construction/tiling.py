@@ -83,22 +83,35 @@ def lay_out(
     field_axis: tuple[float, float] | None = None,
 ) -> list[Piece]:
     """`field_axis` overrides the field's orientation: the direction its length runs."""
+    pieces, remaining = lay_features(area, features)
+    if field is not None:
+        layout, tile = field
+        pieces += lay_field(remaining, layout, tile, field_axis)
+    return pieces
+
+
+def lay_features(
+    area: BaseGeometry, features: list[Band | Border]
+) -> tuple[list[Piece], BaseGeometry]:
+    """Lay borders and bands in order. Returns their pieces and the area left for the field."""
     pieces: list[Piece] = []
     remaining = area
     for feature in features:
-        if isinstance(feature, Band):
-            placed = _band(remaining, feature)
-        else:
-            placed = _border(remaining, feature)
+        placed = (
+            _band(remaining, feature) if isinstance(feature, Band) else _border(remaining, feature)
+        )
         pieces += placed
         if placed:
             gap = feature.tile.grout_width
             taken = unary_union([p.polygon for p in placed]).buffer(gap, join_style="mitre")
             remaining = remaining.difference(taken)
-    if field is not None:
-        layout, tile = field
-        pieces += _field(remaining, layout, tile, field_axis)
-    return pieces
+    return pieces, remaining
+
+
+def lay_field(
+    area: BaseGeometry, layout: Layout, tile: Tile, axis: tuple[float, float] | None = None
+) -> list[Piece]:
+    return _field(area, layout, tile, axis)
 
 
 def _image(tile: Tile, *key: object) -> int:

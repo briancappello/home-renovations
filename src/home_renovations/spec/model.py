@@ -175,7 +175,8 @@ class Feature:
     width: float | None = None
     at: Mark | None = None  # horizontal band: its bottom edge
     wall: str | None = None  # vertical band: the wall it is on...
-    center: Mark | None = None  # ...and where its center is along that wall
+    center: Mark | None = None  # ...and where its center is along that wall ("middle" too)
+    fill: bool = False  # vertical band: as wide as the space left between whole field tiles
 
 
 @dataclass
