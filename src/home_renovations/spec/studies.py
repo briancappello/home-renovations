@@ -22,9 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from home_renovations.findings import Finding, Severity
+from home_renovations.spec.yamlfile import read_yaml
 
 STUDY_KEYS = {"question", "options", "chosen", "frame"}
 ITEM_LISTS = ("walls", "openings", "elements", "finishes")
@@ -52,8 +51,7 @@ def load_studies(root: Path) -> tuple[list[Study], list[Finding]]:
     path = root / "studies.yaml"
     if not path.is_file():
         return [], []
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    findings: list[Finding] = []
+    raw, findings = read_yaml(path, "studies.yaml")
     studies: list[Study] = []
 
     def error(where: str, summary: str, subject: str | None = None) -> None:

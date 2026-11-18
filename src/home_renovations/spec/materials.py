@@ -27,10 +27,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from home_renovations.findings import Finding, Severity
 from home_renovations.spec.units import LengthError, parse_length
+from home_renovations.spec.yamlfile import read_yaml
 
 FINISHES = ("polished", "matte", "glass")
 TILE_KEYS = {"size", "thickness", "finish", "images", "mosaic", "grout"}
@@ -54,8 +53,7 @@ def load_materials(root: Path, default_unit: str | None) -> tuple[dict[str, Tile
     path = root / "materials.yaml"
     if not path.is_file():
         return {}, []
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    findings: list[Finding] = []
+    raw, findings = read_yaml(path, "materials.yaml")
 
     def error(where: str, summary: str, subject: str | None = None) -> None:
         findings.append(Finding("bad-material", Severity.ERROR, summary, subject, where))

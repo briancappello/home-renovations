@@ -378,3 +378,15 @@ def test_between_positions_are_checked(tmp_path):
     errors = [f for f in findings if f.severity == Severity.ERROR]
     assert any("'nowhere.top' is not a starting point" in f.summary for f in errors)
     assert any("from 0 to 1" in f.summary for f in errors)
+
+
+def test_broken_yaml_is_a_finding_not_a_crash(tmp_path):
+    room = make_room(tmp_path, "")
+    (room / "spaces" / "room.yaml").write_text("space: room\nwalls:\n  - {id: a, length: 9\n")
+    (room / "studies.yaml").write_text("studies: [unclosed\n")
+    _, findings = load_renovation(room)
+    messages = [f.summary for f in findings if f.id == "bad-yaml"]
+    assert any(
+        m.startswith("spaces/room.yaml has a formatting mistake near line") for m in messages
+    )
+    assert any(m.startswith("studies.yaml has a formatting mistake") for m in messages)

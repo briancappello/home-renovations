@@ -10,8 +10,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from home_renovations.findings import Finding, Severity
 from home_renovations.spec.materials import load_materials
 from home_renovations.spec.model import (
@@ -45,6 +43,7 @@ from home_renovations.spec.model import (
 )
 from home_renovations.spec.studies import apply_overrides, load_studies, selected_overrides
 from home_renovations.spec.units import MM_PER, LengthError, is_rough, is_tbd, parse_length
+from home_renovations.spec.yamlfile import read_yaml
 
 RENOVATION_KEYS = {"renovation", "title", "default_unit", "phases", "spaces"}
 SPACE_KEYS = {"space", "ceiling", "walls", "openings", "floor", "elements", "finishes"}
@@ -222,10 +221,11 @@ def load_renovation(
         )
         return None, [finding]
 
-    raw = _read_yaml(spec_file)
+    raw, yaml_findings = read_yaml(spec_file, "renovation.yaml")
     where = "renovation.yaml"
     unit = raw.get("default_unit") if isinstance(raw, dict) else None
     reader = Reader(unit if unit in MM_PER else None)
+    reader.findings += yaml_findings
     data = reader.mapping(raw, where, RENOVATION_KEYS)
     if unit is not None and unit not in MM_PER:
         reader.error(
@@ -254,7 +254,8 @@ def load_renovation(
         if not space_file.is_file():
             reader.error("space-missing", f"{where} › spaces", f"The file {rel} does not exist.")
             continue
-        raw_spaces[rel] = _read_yaml(space_file)
+        raw_spaces[rel], space_findings = read_yaml(space_file, rel)
+        reader.findings += space_findings
 
     studies, study_findings = load_studies(path)
     renovation.studies = studies
@@ -267,11 +268,6 @@ def load_renovation(
     renovation.tiles, tile_findings = load_materials(path, reader.default_unit)
     reader.findings += tile_findings
     return renovation, reader.findings
-
-
-def _read_yaml(path: Path) -> Any:
-    with path.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh) or {}
 
 
 def _read_space(r: Reader, raw: Any, rel: str) -> Space:
