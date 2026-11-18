@@ -133,9 +133,11 @@ Project data lives outside this repository, one folder per house:
 |---|---|---|
 | `homereno doctor` | done | Check that required tools are installed |
 | `homereno check <renovation>` | done | Validate a spec and list findings |
-| `homereno build <renovation>` | planned | Write the IFC model |
+| `homereno build <renovation>` | done | Write the IFC model |
+| `homereno render <renovation>` | done | Cutaway, plan, and interior renders |
+| `homereno open <renovation>` | done | Open the model in Blender to explore it |
+| `homereno compare <renovation> <study>...` | done | Render every combination of design options |
 | `homereno draw <renovation> [--phase]` | planned | Produce drawing sheets per phase |
-| `homereno render <renovation> [--phase]` | planned | Produce renders |
 
 ## Agent skills
 

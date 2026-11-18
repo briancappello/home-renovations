@@ -31,21 +31,29 @@ MATERIALS = {
 
 def main() -> None:
     job = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text())
+    for run in job["runs"]:
+        render_run(job, run)
+
+
+def render_run(job, run) -> None:
+    """Load one model and render its views."""
     bpy.ops.wm.read_homefile(use_empty=True)
-    bpy.ops.bim.load_project(filepath=job["ifc"])
+    bpy.ops.bim.load_project(filepath=run["ifc"])
 
     scene = bpy.context.scene
     setup_render(scene, job)
     setup_world(scene)
-    apply_materials(job["materials"])
-    for light in job.get("lights", []):
+    apply_materials(run["materials"])
+    for light in run.get("lights", []):
         add_area_light(scene, light)
 
-    for view in job["views"]:
+    for view in run["views"]:
         hidden = set(view.get("hide", []))
         for obj in bpy.data.objects:
             if obj.type == "MESH":
                 obj.hide_render = obj.name in hidden or obj.name.startswith("IfcOpeningElement")
+        width, height = view.get("resolution", job["resolution"])
+        scene.render.resolution_x, scene.render.resolution_y = width, height
         scene.camera = make_camera(scene, view)
         scene.render.filepath = view["output"]
         bpy.ops.render.render(write_still=True)
@@ -54,7 +62,6 @@ def main() -> None:
 
 def setup_render(scene, job) -> None:
     scene.render.engine = "CYCLES"
-    scene.render.resolution_x, scene.render.resolution_y = job["resolution"]
     scene.render.image_settings.file_format = "PNG"
     scene.cycles.samples = job["samples"]
     scene.cycles.use_denoising = True

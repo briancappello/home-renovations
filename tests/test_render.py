@@ -55,10 +55,11 @@ def inside(point, outline):
 def test_plan_job(tmp_path):
     s = scene(tmp_path)
     job = render.plan_job(s, Path("model.ifc"), Path("out"))
-    views = {v["name"]: v for v in job["views"]}
+    (run,) = job["runs"]
+    views = {v["name"]: v for v in run["views"]}
     assert set(views) == {"cutaway", "plan", "interior"}
-    assert job["materials"]["IfcSanitaryTerminal/tub"] == "porcelain"
-    assert job["materials"]["IfcWall/top"] == "wall"
+    assert run["materials"]["IfcSanitaryTerminal/tub"] == "porcelain"
+    assert run["materials"]["IfcWall/top"] == "wall"
     assert views["cutaway"]["hide"] == ["IfcCovering/ceiling"]
 
     eye = [v / render.M for v in views["interior"]["location"][:2]]

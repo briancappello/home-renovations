@@ -11,7 +11,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from home_renovations import __version__, doctor, render
+from home_renovations import __version__, compare, doctor, render
 from home_renovations.construction.checks import check_renovation
 from home_renovations.construction.geometry import Scene, build_scenes
 from home_renovations.findings import Finding, Severity, sort_findings
@@ -122,7 +122,8 @@ def _cmd_render(args: argparse.Namespace) -> int:
             for line in result.stdout.splitlines()
             if line.startswith("RENDERED ")
         ]
-        if result.returncode != 0 or len(done) != len(job["views"]):
+        expected = sum(len(run["views"]) for run in job["runs"])
+        if result.returncode != 0 or len(done) != expected:
             print("Blender could not finish the renders. Its last messages:")
             print("\n".join((result.stdout + result.stderr).splitlines()[-20:]))
             return 1
@@ -139,6 +140,36 @@ def _cmd_render(args: argparse.Namespace) -> int:
         for output in outputs:
             print(f"  {output}")
         _print_findings(findings, False)
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    plan = compare.plan_compare(Path(args.renovation), args.studies, samples=args.samples)
+    if plan.findings or not plan.cells:
+        _print_findings(plan.findings, args.json)
+        return 1
+    if plan.job:
+        result = render.run_blender(plan.job, plan.out.with_suffix(".json"))
+        expected = sum(len(run["views"]) for run in plan.job["runs"])
+        done = [line for line in result.stdout.splitlines() if line.startswith("RENDERED ")]
+        if result.returncode != 0 or len(done) != expected:
+            print("Blender could not finish the renders. Its last messages:")
+            print("\n".join((result.stdout + result.stderr).splitlines()[-20:]))
+            return 1
+    grid = compare.compose_grid(plan)
+    problems = {
+        ", ".join(f"{k}={v}" for k, v in cell.selection.items()): cell.problems
+        for cell in plan.cells
+        if cell.problems
+    }
+    if args.json:
+        print(json.dumps({"grid": str(grid), "problems": problems}, indent=2))
+    else:
+        print(f"Comparison: {grid}")
+        for combo, issues in problems.items():
+            print(f"  {combo}:")
+            for issue in issues:
+                print(f"    - {issue}")
     return 0
 
 
@@ -192,6 +223,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--samples", type=int, default=128, help="render quality")
     p_render.add_argument("--json", action="store_true", help="machine-readable output")
     p_render.set_defaults(func=_cmd_render)
+
+    p_compare = sub.add_parser(
+        "compare", help="render every combination of options of one or more design studies"
+    )
+    p_compare.add_argument("renovation", help="path to the renovation folder")
+    p_compare.add_argument("studies", nargs="+", help="study names from studies.yaml")
+    p_compare.add_argument("--samples", type=int, default=96, help="render quality")
+    p_compare.add_argument("--json", action="store_true", help="machine-readable output")
+    p_compare.set_defaults(func=_cmd_compare)
 
     p_open = sub.add_parser("open", help="build the model and open it in Blender to explore")
     p_open.add_argument("renovation", help="path to the renovation folder")

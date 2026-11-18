@@ -53,6 +53,20 @@ Another item's edge is written `<id>.<edge>`, for example `tub.top` or
 
 `finished-floor` depends on the floor layers, so a spec that uses it must list them.
 
+### Between two points
+
+An `along` or `up` position can instead place the item in the space between two
+starting points:
+
+```yaml
+up: { between: [faucet.top, vanity-light.bottom], at: 0.5 }
+```
+
+`at` is the share of the free space that goes before the item (below it, or to its
+left): `0` touches the first point, `0.5` leaves equal gaps, `1` touches the second. The
+item keeps its place when the things around it move. If it does not fit, the model
+leaves it out and says why.
+
 ## renovation.yaml
 
 ```yaml
@@ -142,6 +156,29 @@ first: `along: { offset: 0 in, from: vanity-light-box.center, to: center }`.
 When `along` is measured from another item, `wall` can be left out: the item is on the
 same wall as the one it is measured from (for `plan` items, the wall in their `back_to`).
 This works for openings too. An element that `fills` an opening is on the opening's wall.
+
+## studies.yaml (optional)
+
+A study is one design question with named options. An option sets any number of values;
+each key is `<item-id>.<setting>`, with deeper settings after more dots, and each value
+is written as it would be in the space file.
+
+```yaml
+studies:
+  vanity-light-height:
+    question: How far below the ceiling should the vanity light be?
+    options:
+      high: { vanity-light.up: { offset: 10 in, from: ceiling, to: top } }
+      low:  { vanity-light.up: { offset: 18 in, from: ceiling, to: top } }
+    chosen: high                 # optional: used in normal builds
+    frame: [vanity-light, sink]  # optional: what `homereno compare` shows
+```
+
+- A study without `chosen` is reported as an open decision by `homereno check`.
+- `homereno compare <renovation> <study> [<study> ...]` renders every combination of the
+  studies' options through one camera and lays them out in a labelled grid. Use it for
+  choices that depend on each other, such as a light and the cabinet below it.
+- Two studies may not set the same value.
 
 ## Not covered yet
 
