@@ -250,6 +250,11 @@ finishes:
   the shorter one butts against its tile; an untiled wall still has its board. `width` defaults to
   the tile's width, or 2 in for a mosaic.
 - Tile faces in one finish sit flush: thinner tile is built up to the thickest.
+- A wall span can have its own `bottom` and `top`, for example a strip that runs to the
+  floor beside a cabinet while the rest of the backsplash starts at the countertop.
+  The same wall can appear in several spans.
+- Finishes are built in the order listed. On a wall, an earlier finish takes
+  precedence: later ones go around it, with a grout joint between.
 
 ## Not covered yet
 
