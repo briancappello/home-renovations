@@ -26,6 +26,10 @@ Write `TBD` for any value that is not known yet. `TBD` is never an error. It is 
 as a value that is still needed, so the interview can ask for it later. A value that is
 simply left out is an error, because then nobody can tell whether it was forgotten.
 
+Put `~` in front of a value that is a rough guess, for example `~26 in`. The model uses
+it, but `homereno check` reports it as an assumption until it is replaced by a measured
+value.
+
 ## Positions
 
 Every position says how far, measured **from** what, **to** which point of the item:

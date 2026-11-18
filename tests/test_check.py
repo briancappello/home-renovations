@@ -343,3 +343,12 @@ def test_unknown_stud_size_is_needed_and_bay_still_checked(tmp_path):
     assert ids(findings, Severity.ERROR) == set()
     assert any("stud size on wall 'north'" in f.summary for f in findings)
     assert "recess-exceeds-stud-bay" in ids(findings, Severity.DECISION)
+
+
+def test_rough_values_are_reported_as_assumptions(tmp_path):
+    room = make_room(tmp_path, "", walls=WALLS.replace("width: 14", "width: ~14 in"))
+    findings = run(room)
+    rough = next(f for f in findings if f.id == "rough-value")
+    assert rough.severity == Severity.ASSUMPTION
+    assert "width of opening 'recess'" in rough.summary and "14 in" in rough.summary
+    assert ids(findings, Severity.ERROR) == set()

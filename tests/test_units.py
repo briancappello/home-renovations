@@ -49,3 +49,11 @@ def test_tbd():
 def test_format_length():
     assert format_length(368.3, "in") == "14.5 in"
     assert format_length(1500.0, "mm") == "1500 mm"
+
+
+def test_rough_values_parse_like_normal_values():
+    from home_renovations.spec.units import is_rough
+
+    assert parse_length("~26 in", None) == pytest.approx(660.4)
+    assert parse_length(" ~ 26", "in") == pytest.approx(660.4)
+    assert is_rough("~26 in") and not is_rough("26 in")

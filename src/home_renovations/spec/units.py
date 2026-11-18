@@ -2,6 +2,7 @@
 
 Accepted forms: `1524 mm`, `152.4 cm`, `1.5 m`, `60 in`, `60"`, `5 ft`, `5'`,
 `5' 2-1/2"`, `5 ft 2 1/2 in`, `1/2 in`, and bare numbers (which use the default unit).
+A leading `~` marks a rough value, for example `~26 in`.
 """
 
 from __future__ import annotations
@@ -40,6 +41,11 @@ def _number(text: str) -> float:
     return total
 
 
+def is_rough(value: object) -> bool:
+    """A rough value, written with a leading '~': used for drawing, but not yet measured."""
+    return isinstance(value, str) and value.strip().startswith("~")
+
+
 def is_tbd(value: object) -> bool:
     return isinstance(value, str) and value.strip().upper() == TBD
 
@@ -52,6 +58,7 @@ def parse_length(value: object, default_unit: str | None) -> float:
         return _bare(float(value), str(value), default_unit)
     if not isinstance(value, str):
         raise LengthError(f"'{value}' is not a length.")
+    value = value.strip().removeprefix("~")
 
     if m := _BARE.match(value):
         return _bare(_number(m["n"]), value, default_unit)

@@ -31,7 +31,7 @@ from home_renovations.spec.model import (
     Space,
     Wall,
 )
-from home_renovations.spec.units import MM_PER, LengthError, is_tbd, parse_length
+from home_renovations.spec.units import MM_PER, LengthError, is_rough, is_tbd, parse_length
 
 RENOVATION_KEYS = {"renovation", "title", "default_unit", "phases", "spaces"}
 SPACE_KEYS = {"space", "ceiling", "walls", "openings", "floor", "elements"}
@@ -116,10 +116,23 @@ class Reader:
             self.needed(here, f"Needed: {describe}.", subject)
             return None
         try:
-            return parse_length(value, self.default_unit)
+            length = parse_length(value, self.default_unit)
         except LengthError as exc:
             self.error("bad-length", here, str(exc), subject)
             return None
+        if is_rough(value):
+            self.findings.append(
+                Finding(
+                    "rough-value",
+                    Severity.ASSUMPTION,
+                    f"Rough value for {describe}: {str(value).strip()[1:].strip()}. "
+                    "Measure it to confirm.",
+                    subject,
+                    here,
+                    ("Keep this value", "Give the measured value"),
+                )
+            )
+        return length
 
     def position(
         self,
