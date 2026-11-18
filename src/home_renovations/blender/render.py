@@ -47,6 +47,8 @@ def render_run(job, run) -> None:
     apply_materials(run["materials"])
     for light in run.get("lights", []):
         add_area_light(scene, light)
+    for surface in run.get("surfaces", []):
+        add_surface(scene, surface)
 
     for view in run["views"]:
         hidden = set(view.get("hide", []))
@@ -122,6 +124,58 @@ def apply_materials(assignments: dict) -> None:
         material = make_material(assignments.get(obj.name, "neutral"))
         obj.data.materials.clear()
         obj.data.materials.append(material)
+
+
+# finish: (roughness, coat weight)
+FINISHES = {"polished": (0.08, 0.6), "matte": (0.45, 0.0), "glass": (0.03, 1.0)}
+
+
+def srgb_to_linear(channel: float) -> float:
+    return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def surface_material(surface):
+    key = surface["image"] or surface["color"] or surface["finish"]
+    name = f"hr-surface-{surface['finish']}-{Path(key).name}"
+    material = bpy.data.materials.get(name)
+    if material:
+        return material
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes = material.node_tree.nodes
+    bsdf = nodes["Principled BSDF"]
+    if surface["image"]:
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = bpy.data.images.load(surface["image"], check_existing=True)
+        texture.extension = "REPEAT"
+        material.node_tree.links.new(texture.outputs["Color"], bsdf.inputs["Base Color"])
+        roughness, coat = FINISHES.get(surface["finish"], (0.4, 0.0))
+        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Coat Weight"].default_value = coat
+    else:
+        hex_color = (surface["color"] or "#bbbbbb").lstrip("#")
+        rgb = [srgb_to_linear(int(hex_color[i : i + 2], 16) / 255) for i in (0, 2, 4)]
+        bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.9
+    return material
+
+
+def add_surface(scene, surface) -> None:
+    """Flat tile faces with texture coordinates, built straight from the job."""
+    vertices, faces = [], []
+    for face in surface["faces"]:
+        faces.append(list(range(len(vertices), len(vertices) + len(face))))
+        vertices += [tuple(p) for p in face]
+    mesh = bpy.data.meshes.new(surface["name"])
+    mesh.from_pydata(vertices, [], faces)
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    flat_uvs = [tuple(uv) for face in surface["uvs"] for uv in face]
+    for loop in mesh.loops:
+        uv_layer.data[loop.index].uv = flat_uvs[loop.vertex_index]
+    mesh.update()
+    obj = bpy.data.objects.new(surface["name"], mesh)
+    obj.data.materials.append(surface_material(surface))
+    scene.collection.objects.link(obj)
 
 
 def add_area_light(scene, light) -> None:

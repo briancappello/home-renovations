@@ -96,7 +96,7 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
 
     grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
     surfaces = _group(finish, pieces, place, builder)
-    surfaces += _grout(finish, area, place, grout)
+    surfaces += _grout(finish, area, place, grout, _face_depth(builder, finish))
     return surfaces
 
 
@@ -240,11 +240,13 @@ def _feature(builder: _Builder, feature: Feature) -> Band | Border:
     return Border(tile, feature.sides, width)
 
 
-def _depths(builder: _Builder, finish: Finish, tile_id: str | None) -> float:
+def _face_depth(builder: _Builder, finish: Finish) -> float:
+    """Where the tile faces are. Thinner tile is built up with thinset to sit flush with
+    the thickest tile in the finish."""
     base = WALL_SETTING if finish.region.walls or finish.region.opening else FLOOR_SETTING
-    if tile_id is None:
-        return base
-    return base + builder.tiles[tile_id].thickness
+    tile_ids = [finish.field.tile] if finish.field else []
+    tile_ids += [f.tile for f in finish.features]
+    return base + max(builder.tiles[t].thickness for t in tile_ids)
 
 
 def _faces(polygon: Polygon) -> list[Polygon]:
@@ -258,7 +260,7 @@ def _group(finish: Finish, pieces: list[Piece], place, builder: _Builder) -> lis
     groups: dict[tuple, list] = defaultdict(list)
     for piece in pieces:
         tile = builder.tiles[piece.tile]
-        depth = _depths(builder, finish, piece.tile)
+        depth = _face_depth(builder, finish)
         for wall, part, to_3d in place(piece.polygon, depth):
             for face in _faces(part):
                 ring = list(face.exterior.coords)[:-1]
@@ -283,9 +285,8 @@ def _group(finish: Finish, pieces: list[Piece], place, builder: _Builder) -> lis
     return surfaces
 
 
-def _grout(finish: Finish, area, place, tile) -> list[Surface]:
-    depth = WALL_SETTING if finish.region.walls or finish.region.opening else FLOOR_SETTING
-    depth += tile.thickness - GROUT_RECESS
+def _grout(finish: Finish, area, place, tile, face_depth: float) -> list[Surface]:
+    depth = face_depth - GROUT_RECESS
     by_wall: dict[str | None, list] = defaultdict(list)
     for polygon in polygons(area):
         for wall, part, to_3d in place(polygon, depth):

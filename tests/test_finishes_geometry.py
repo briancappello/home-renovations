@@ -168,3 +168,23 @@ def test_texture_coordinates_match_faces(scene):
         assert len(surface.faces) == len(surface.uvs)
         for face, uv in zip(surface.faces, surface.uvs, strict=True):
             assert len(face) == len(uv) >= 3
+
+
+def test_thinner_tile_sits_flush_and_grout_stays_behind_every_face(scene):
+    for finish in ("shower", "floor"):
+        tiles = by_name(scene, f"Tile/{finish}/")
+        grout = by_name(scene, f"Grout/{finish}/")
+        if finish == "shower":
+            depth = {
+                round(x, 3) for s in tiles if s.wall == "right" for f in s.faces for x, _, _ in f
+            }
+            grout_depth = {
+                round(x, 3) for s in grout if s.wall == "right" for f in s.faces for x, _, _ in f
+            }
+            assert len(depth) == 1  # the 8 mm mosaic band is flush with the 9.5 mm marble
+            assert min(grout_depth) > max(depth)  # grout is behind (larger x = deeper)
+        else:
+            depth = {round(z, 3) for s in tiles for f in s.faces for _, _, z in f}
+            grout_depth = {round(z, 3) for s in grout for f in s.faces for _, _, z in f}
+            assert len(depth) == 1
+            assert max(grout_depth) < min(depth)

@@ -9,6 +9,7 @@ import subprocess
 from importlib import resources
 from pathlib import Path
 
+from home_renovations.construction.finishes import Surface
 from home_renovations.construction.geometry import Box, Scene, Vec
 
 M = 0.001  # millimetres to metres (Bonsai loads the model in metres)
@@ -74,7 +75,24 @@ def plan_run(scene: Scene, ifc: Path, views: list[dict]) -> dict:
             "reflected": False,  # a stand-in for room lighting, not a real fixture
         }
     ]
-    return {"ifc": str(ifc), "materials": materials, "lights": lights, "views": views}
+    surfaces = [
+        {
+            "name": s.name,
+            "finish": s.finish,
+            "image": s.image,
+            "color": s.color,
+            "faces": [[_m(p) for p in face] for face in s.faces],
+            "uvs": s.uvs,
+        }
+        for s in scene.surfaces
+    ]
+    return {
+        "ifc": str(ifc),
+        "materials": materials,
+        "lights": lights,
+        "surfaces": surfaces,
+        "views": views,
+    }
 
 
 def _center_and_span(scene: Scene) -> tuple[Vec, float]:
@@ -138,7 +156,13 @@ def overview_views(scene: Scene, out_dir: Path) -> list[dict]:
 IN_FRONT = 610.0  # mm: items whose back is within 2 ft of a wall belong in its elevation
 
 
-def elevation_view(scene: Scene, boxes: list[Box], output: Path, cell_height: int = 900) -> dict:
+def elevation_view(
+    scene: Scene,
+    boxes: list[Box],
+    output: Path,
+    cell_height: int = 900,
+    surfaces: list[Surface] | None = None,
+) -> dict:
     """A flat, straight-on view of the wall the boxes are on, zoomed to fit all of them.
 
     The boxes may come from several versions of the model (one per option), so every
@@ -146,7 +170,8 @@ def elevation_view(scene: Scene, boxes: list[Box], output: Path, cell_height: in
     `wall_objects` to get what should be shown. Raises ValueError with a plain-language
     message when the boxes cannot be framed.
     """
-    hosts = [b.host for b in boxes if b.host]
+    surfaces = surfaces or []
+    hosts = [b.host for b in boxes if b.host] + [s.wall for s in surfaces if s.wall]
     if not hosts:
         raise ValueError("None of the items to show is placed on a wall yet.")
     wall_id = max(set(hosts), key=hosts.count)
@@ -158,6 +183,12 @@ def elevation_view(scene: Scene, boxes: list[Box], output: Path, cell_height: in
         half = box.half_extent(line.direction)
         us += [u - half, u + half]
         zs += [box.z, box.z + box.height]
+    for surface in surfaces:
+        if surface.wall != wall_id:
+            continue
+        for face in surface.faces:
+            us += [_along_wall(line, (x, y)) for x, y, _ in face]
+            zs += [z for _, _, z in face]
     u0, u1, z0, z1 = min(us), max(us), min(zs), max(zs)
     pad_u = (u1 - u0) * 0.15 + 75.0
     pad_z = (z1 - z0) * 0.10 + 75.0
@@ -198,6 +229,7 @@ def wall_objects(scene: Scene, wall_id: str) -> list[str]:
             continue
         if box.id == wall_id or box.host == wall_id or _against(line, box):
             names.append(object_name(box.ifc.ifc_class, box.id))
+    names += [s.name for s in scene.surfaces if s.wall == wall_id]
     return names
 
 
