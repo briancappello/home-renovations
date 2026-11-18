@@ -8,6 +8,7 @@
 # oriented: plan elements that have a back and a front need `back_to: <wall>`.
 # up: default vertical placement, used when the spec does not give one.
 # fills_opening: the element takes its size from the wall opening it fills.
+# standard_size: a standard part (box, stub-out). Its typical size is not worth asking about.
 
 types:
   alcove-tub:
@@ -30,6 +31,7 @@ types:
     ifc: { class: IfcValve, predefined: MIXING }
     mount: wall
     size: { width: 6 in, depth: 3.5 in, height: 6 in }
+    standard_size: true
 
   shower-valve-trim:
     label: shower valve handle and trim plate
@@ -54,18 +56,21 @@ types:
     ifc: { class: IfcPipeFitting, predefined: EXIT }
     mount: wall
     size: { width: 1 in, depth: 2 in, height: 1 in }
+    standard_size: true
 
   drain-stub-out:
     label: drain stub-out
     ifc: { class: IfcPipeFitting, predefined: EXIT }
     mount: wall
     size: { width: 2 in, depth: 2 in, height: 2 in }
+    standard_size: true
 
   toilet-flange:
     label: toilet flange
     ifc: { class: IfcPipeFitting, predefined: CONNECTOR }
     mount: plan
     size: { width: 7 in, depth: 7 in, height: 0.5 in }
+    standard_size: true
     up: { offset: 0 in, from: finished-floor, to: top }
 
   toilet:
@@ -114,12 +119,14 @@ types:
     ifc: { class: IfcJunctionBox, predefined: POWER }
     mount: wall
     size: { width: 2 in, depth: 3.5 in, height: 3 in }
+    standard_size: true
 
   ceiling-box:
     label: electrical box in the ceiling
     ifc: { class: IfcJunctionBox, predefined: POWER }
     mount: plan
     size: { width: 4 in, depth: 4 in, height: 2.25 in }
+    standard_size: true
     up: { offset: 0 in, from: ceiling, to: top }
 
   outlet:
@@ -127,12 +134,14 @@ types:
     ifc: { class: IfcOutlet, predefined: POWEROUTLET }
     mount: wall
     size: { width: 2.75 in, depth: 1.5 in, height: 4.5 in }
+    standard_size: true
 
   switch:
     label: light switch
     ifc: { class: IfcSwitchingDevice, predefined: TOGGLESWITCH }
     mount: wall
     size: { width: 2.75 in, depth: 1 in, height: 4.5 in }
+    standard_size: true
 
   recessed-light:
     label: recessed ceiling light
@@ -159,6 +168,7 @@ types:
     ifc: { class: IfcMember, predefined: USERDEFINED, object_type: Blocking }
     mount: wall
     size: { depth: 1.5 in, height: 3.5 in }
+    standard_size: true
 
   window:
     label: window

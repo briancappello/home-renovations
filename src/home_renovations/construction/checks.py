@@ -541,7 +541,7 @@ def _check_size(ctx: Context, element: Element, ctype: CatalogType) -> None:
             element.where,
         )
     assumed = [k for k in SIZE_KEYS if k not in element.size and k in ctype.size]
-    if assumed:
+    if assumed and not ctype.standard_size:
         sizes = ", ".join(f"{ctx.fmt(ctype.size[k])} {k}" for k in assumed)
         ctx.add(
             "typical-size-used",

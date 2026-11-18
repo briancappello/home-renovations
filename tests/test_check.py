@@ -256,3 +256,16 @@ def test_opening_on_unknown_wall_is_an_error(tmp_path):
         tmp_path, "", walls=WALLS.replace("    wall: north\n    kind", "    wall: attic\n    kind")
     )
     assert "unknown-wall" in ids(run(room), Severity.ERROR)
+
+
+def test_standard_parts_do_not_ask_about_size(tmp_path):
+    room = make_room(tmp_path, """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {offset: 20, from: left-corner, to: center}
+        up: {offset: 42, from: subfloor, to: center}
+    """)
+    assert run(room) == []
