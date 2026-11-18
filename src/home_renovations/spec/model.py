@@ -1,0 +1,115 @@
+"""The parsed spec. Lengths are millimetres; `None` means the value is not known yet (TBD)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ALONG_FROM = ("left-corner", "right-corner")
+UP_FROM = ("subfloor", "finished-floor", "ceiling")
+ALONG_TO = ("left-edge", "center", "right-edge")
+UP_TO = ("bottom", "center", "top")
+PLAN_TO = ("near-edge", "center", "far-edge")
+CEILING_FROM = ("subfloor", "finished-floor")
+CEILING_TO = ("joists", "finished-ceiling")
+ELEMENT_EDGES = ALONG_TO + UP_TO
+SIZE_KEYS = ("width", "depth", "height")
+MOUNTS = ("wall", "plan")
+OPENING_KINDS = ("window", "door", "recess", "pass-through")
+TURNS = ("right", "left")
+STUD_SIZES = {"2x4": (38.1, 88.9), "2x6": (38.1, 139.7)}
+
+
+@dataclass(frozen=True)
+class Position:
+    """A distance from a named starting point (datum) to a named point on the item."""
+
+    offset: float | None
+    from_: str
+    to: str
+
+    @property
+    def known(self) -> bool:
+        return self.from_ != UNKNOWN_REF
+
+
+UNKNOWN_REF = "TBD"
+UNKNOWN = Position(None, UNKNOWN_REF, UNKNOWN_REF)
+
+
+@dataclass
+class Opening:
+    id: str
+    kind: str
+    phase: str | None
+    width: float | None
+    height: float | None
+    depth: float | None
+    along: Position | None
+    up: Position | None
+    where: str
+
+
+@dataclass
+class Framing:
+    stud: str
+    stud_width: float
+    stud_depth: float
+    spacing: float | None
+    studs: list[Position] | None
+    where: str
+
+
+@dataclass
+class Wall:
+    id: str
+    length: float | None
+    turn: str
+    framing: Framing | None
+    openings: list[Opening]
+    where: str
+
+
+@dataclass
+class Layer:
+    material: str
+    thickness: float | None
+    phase: str | None
+    where: str
+
+
+@dataclass
+class Element:
+    id: str
+    type: str
+    phase: str | None
+    mount: str | None
+    wall: str | None
+    along: Position | None
+    up: Position | None
+    plan: list[Position] | None
+    back_to: str | None
+    fills: str | None
+    size: dict[str, float | None]
+    notes: str | None
+    where: str
+
+
+@dataclass
+class Space:
+    id: str
+    file: str
+    ceiling: Position | None
+    walls: list[Wall]
+    floor_layers: list[Layer]
+    elements: list[Element]
+
+
+@dataclass
+class Renovation:
+    id: str
+    title: str
+    root: Path
+    default_unit: str | None
+    phases: list[str]
+    spaces: list[Space] = field(default_factory=list)

@@ -45,7 +45,8 @@ written outside Blender are read by the same library inside Blender.
 
 ## Spec model
 
-The spec describes generic building parts. Room types exist only as data.
+The spec describes generic building parts. Room types exist only as data. The full
+format is in [spec-format.md](spec-format.md).
 
 | Concept | Meaning |
 |---|---|
@@ -97,6 +98,7 @@ The tool owns construction knowledge. Agent skills own the conversation. They me
 Severities:
 
 - `error`: the spec cannot be built (for example, a measurement without a datum).
+- `needed`: a value is marked `TBD` or has no default. The interview asks for it.
 - `decision`: the user must choose, and the finding lists the options.
 - `assumption`: the tool chose a default. The user should confirm it.
 - `note`: information for the contractor, copied onto the drawings.
@@ -130,7 +132,7 @@ Project data lives outside this repository, one folder per house:
 | Command | Status | Purpose |
 |---|---|---|
 | `homereno doctor` | done | Check that required tools are installed |
-| `homereno check <renovation>` | planned | Validate a spec and list findings |
+| `homereno check <renovation>` | done | Validate a spec and list findings |
 | `homereno build <renovation>` | planned | Write the IFC model |
 | `homereno draw <renovation> [--phase]` | planned | Produce drawing sheets per phase |
 | `homereno render <renovation> [--phase]` | planned | Produce renders |

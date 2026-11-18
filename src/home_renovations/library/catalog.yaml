@@ -1,0 +1,185 @@
+# Default element types. Projects can add or override types in their own catalog/ folder.
+#
+# size: width (left to right, facing the element), depth (out from its back), height.
+#   Values here are typical sizes. When a spec relies on one, `homereno check` reports it
+#   as an assumption so the user can confirm or measure.
+# mount: wall  -> positioned on a wall face with `along` and `up`
+#        plan  -> positioned in the room with `plan` (distances from two walls) and `up`
+# oriented: plan elements that have a back and a front need `back_to: <wall>`.
+# up: default vertical placement, used when the spec does not give one.
+# fills_opening: the element takes its size from the wall opening it fills.
+
+types:
+  alcove-tub:
+    label: alcove bathtub
+    ifc: { class: IfcSanitaryTerminal, predefined: BATH }
+    mount: plan
+    oriented: true
+    size: { width: 60 in, depth: 30 in, height: 15 in }
+    up: { offset: 0 in, from: subfloor, to: bottom }
+
+  sliding-tub-door:
+    label: sliding tub door
+    ifc: { class: IfcDoor, predefined: USERDEFINED, object_type: SlidingTubDoor }
+    mount: plan
+    oriented: true
+    size: { width: 60 in, depth: 3 in, height: 58 in }
+
+  shower-valve-body:
+    label: shower valve body (inside the wall)
+    ifc: { class: IfcValve, predefined: MIXING }
+    mount: wall
+    size: { width: 6 in, depth: 3.5 in, height: 6 in }
+
+  shower-valve-trim:
+    label: shower valve handle and trim plate
+    ifc: { class: IfcValve, predefined: MIXING }
+    mount: wall
+    size: { width: 7 in, depth: 3 in, height: 7 in }
+
+  tub-spout:
+    label: tub spout
+    ifc: { class: IfcSanitaryTerminal, predefined: USERDEFINED, object_type: TubSpout }
+    mount: wall
+    size: { width: 3 in, depth: 8 in, height: 3 in }
+
+  shower-head:
+    label: shower head and arm
+    ifc: { class: IfcSanitaryTerminal, predefined: SHOWER }
+    mount: wall
+    size: { width: 5 in, depth: 10 in, height: 5 in }
+
+  supply-stub-out:
+    label: water supply stub-out
+    ifc: { class: IfcPipeFitting, predefined: EXIT }
+    mount: wall
+    size: { width: 1 in, depth: 2 in, height: 1 in }
+
+  drain-stub-out:
+    label: drain stub-out
+    ifc: { class: IfcPipeFitting, predefined: EXIT }
+    mount: wall
+    size: { width: 2 in, depth: 2 in, height: 2 in }
+
+  toilet-flange:
+    label: toilet flange
+    ifc: { class: IfcPipeFitting, predefined: CONNECTOR }
+    mount: plan
+    size: { width: 7 in, depth: 7 in, height: 0.5 in }
+    up: { offset: 0 in, from: finished-floor, to: top }
+
+  toilet:
+    label: toilet
+    ifc: { class: IfcSanitaryTerminal, predefined: TOILETPAN }
+    mount: plan
+    oriented: true
+    size: { width: 15 in, depth: 28 in, height: 30 in }
+    up: { offset: 0 in, from: finished-floor, to: bottom }
+
+  vanity-cabinet:
+    label: vanity cabinet
+    ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: VanityCabinet }
+    mount: plan
+    oriented: true
+    up: { offset: 0 in, from: subfloor, to: bottom }
+
+  countertop:
+    label: countertop
+    ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: Countertop }
+    mount: plan
+    oriented: true
+
+  vessel-sink:
+    label: sink that sits on the counter
+    ifc: { class: IfcSanitaryTerminal, predefined: WASHHANDBASIN }
+    mount: plan
+    oriented: true
+    size: { width: 16 in, depth: 16 in, height: 6 in }
+
+  faucet:
+    label: faucet
+    ifc: { class: IfcValve, predefined: FAUCET }
+    mount: plan
+    oriented: true
+    size: { width: 2 in, depth: 6 in, height: 10 in }
+
+  recessed-medicine-cabinet:
+    label: recessed medicine cabinet
+    ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: MedicineCabinet }
+    mount: wall
+    size: { width: 16 in, depth: 3.5 in, height: 26 in }
+
+  electrical-box:
+    label: electrical box in the wall
+    ifc: { class: IfcJunctionBox, predefined: POWER }
+    mount: wall
+    size: { width: 2 in, depth: 3.5 in, height: 3 in }
+
+  ceiling-box:
+    label: electrical box in the ceiling
+    ifc: { class: IfcJunctionBox, predefined: POWER }
+    mount: plan
+    size: { width: 4 in, depth: 4 in, height: 2.25 in }
+    up: { offset: 0 in, from: ceiling, to: top }
+
+  outlet:
+    label: outlet
+    ifc: { class: IfcOutlet, predefined: POWEROUTLET }
+    mount: wall
+    size: { width: 2.75 in, depth: 1.5 in, height: 4.5 in }
+
+  switch:
+    label: light switch
+    ifc: { class: IfcSwitchingDevice, predefined: TOGGLESWITCH }
+    mount: wall
+    size: { width: 2.75 in, depth: 1 in, height: 4.5 in }
+
+  recessed-light:
+    label: recessed ceiling light
+    ifc: { class: IfcLightFixture, predefined: DIRECTIONSOURCE }
+    mount: plan
+    size: { width: 6 in, depth: 6 in, height: 6 in }
+    up: { offset: 0 in, from: ceiling, to: top }
+
+  vanity-light:
+    label: light above the vanity
+    ifc: { class: IfcLightFixture, predefined: POINTSOURCE }
+    mount: wall
+    size: { width: 24 in, depth: 5 in, height: 6 in }
+
+  exhaust-fan:
+    label: exhaust fan
+    ifc: { class: IfcFan, predefined: CENTRIFUGALFORWARDCURVED }
+    mount: plan
+    size: { width: 10 in, depth: 10 in, height: 8 in }
+    up: { offset: 0 in, from: ceiling, to: top }
+
+  blocking:
+    label: wood blocking between studs
+    ifc: { class: IfcMember, predefined: USERDEFINED, object_type: Blocking }
+    mount: wall
+    size: { depth: 1.5 in, height: 3.5 in }
+
+  window:
+    label: window
+    ifc: { class: IfcWindow, predefined: WINDOW }
+    mount: wall
+    fills_opening: true
+
+  door:
+    label: door
+    ifc: { class: IfcDoor, predefined: DOOR }
+    mount: wall
+    fills_opening: true
+
+  towel-bar:
+    label: towel bar
+    ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: TowelBar }
+    mount: wall
+    size: { width: 24 in, depth: 3 in, height: 2 in }
+
+  toilet-paper-holder:
+    label: toilet paper holder
+    ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: ToiletPaperHolder }
+    mount: wall
+    size: { width: 6 in, depth: 4 in, height: 3 in }

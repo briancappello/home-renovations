@@ -1,0 +1,241 @@
+import json
+import textwrap
+from pathlib import Path
+
+from home_renovations.cli import main
+from home_renovations.construction.checks import check_renovation
+from home_renovations.findings import Severity
+from home_renovations.library import load_catalog
+from home_renovations.spec.loader import load_renovation
+
+RENOVATION = """
+renovation: test-room
+title: Test room
+default_unit: in
+phases: [existing, rough-in, trim-out]
+spaces: [room]
+"""
+
+WALLS = """
+walls:
+  - id: north
+    length: 96
+    framing: {stud: 2x4, spacing: 16 in}
+    openings:
+      - id: recess
+        kind: recess
+        phase: rough-in
+        width: 14
+        height: 24
+        depth: 3.5
+        along: {offset: 48, from: left-corner, to: center}
+        up: {offset: 48, from: subfloor, to: bottom}
+  - id: east
+    length: 60
+  - id: south
+    length: 96
+  - id: west
+    length: 60
+"""
+
+
+def make_room(tmp_path: Path, body: str, walls: str = WALLS, renovation: str = RENOVATION):
+    (tmp_path / "spaces").mkdir()
+    (tmp_path / "renovation.yaml").write_text(textwrap.dedent(renovation))
+    space = "space: room\nceiling: {offset: 96, from: subfloor, to: joists}\n"
+    space += textwrap.dedent(walls) + textwrap.dedent(body)
+    (tmp_path / "spaces" / "room.yaml").write_text(space)
+    return tmp_path
+
+
+def run(path: Path):
+    renovation, findings = load_renovation(path)
+    assert renovation is not None
+    return findings + check_renovation(renovation, load_catalog())
+
+
+def ids(findings, severity=None):
+    return {f.id for f in findings if severity is None or f.severity == severity}
+
+
+def test_complete_room_has_no_errors(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: outlet-box
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {offset: 20, from: left-corner, to: center}
+        up: {offset: 42, from: subfloor, to: center}
+        size: {width: 2, depth: 3.5, height: 3}
+    """,
+    )
+    findings = run(room)
+    assert findings == []
+
+
+def test_tbd_values_are_needed_not_errors(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: toilet
+        type: toilet
+        phase: trim-out
+        plan: TBD
+        back_to: TBD
+        size: {width: TBD, depth: 28, height: 30}
+    """,
+        walls=WALLS.replace("length: 60\n  - id: south", "length: TBD\n  - id: south"),
+    )
+    findings = run(room)
+    assert ids(findings, Severity.ERROR) == set()
+    needed = [f.summary for f in findings if f.severity == Severity.NEEDED]
+    assert any("length of wall 'east'" in s for s in needed)
+    assert any("width of 'toilet'" in s for s in needed)
+    assert any("where 'toilet' is in the room" in s for s in needed)
+
+
+def test_unknown_key_is_reported(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {offset: 20, from: left-corner, to: center}
+        up: {offset: 42, from: subfloor, to: center}
+        colour: red
+    """,
+    )
+    assert "unknown-key" in ids(run(room), Severity.ERROR)
+
+
+def test_walls_that_do_not_close_need_a_decision(tmp_path):
+    room = make_room(
+        tmp_path, "", walls=WALLS.replace("length: 60\n  - id: south", "length: 61\n  - id: south")
+    )
+    findings = run(room)
+    gap = next(f for f in findings if f.id == "walls-do-not-close")
+    assert gap.severity == Severity.DECISION
+    assert "1 in" in gap.summary
+
+
+def test_wrong_turns_are_an_error(tmp_path):
+    room = make_room(
+        tmp_path,
+        "",
+        walls=WALLS.replace(
+            "length: 60\n  - id: south", "length: 60\n    turn: left\n  - id: south"
+        ),
+    )
+    assert "walls-do-not-close" in ids(run(room), Severity.ERROR)
+
+
+def test_recess_wider_than_stud_bay_needs_a_decision(tmp_path):
+    room = make_room(tmp_path, "", walls=WALLS.replace("width: 14", "width: 16"))
+    findings = run(room)
+    bay = next(f for f in findings if f.id == "recess-exceeds-stud-bay")
+    assert bay.severity == Severity.DECISION
+    assert "14.5 in" in bay.summary
+    assert bay.options
+
+
+def test_recess_overlapping_a_measured_stud(tmp_path):
+    walls = WALLS.replace(
+        "framing: {stud: 2x4, spacing: 16 in}",
+        "framing:\n      stud: 2x4\n      studs:\n"
+        "        - {offset: 40, from: left-corner, to: center}\n"
+        "        - {offset: 56, from: left-corner, to: center}",
+    )
+    assert "recess-hits-stud" not in ids(run(make_room(tmp_path, "", walls=walls)))
+
+    walls_hit = walls.replace("offset: 40,", "offset: 44,")
+    other = tmp_path / "hit"
+    other.mkdir()
+    findings = run(make_room(other, "", walls=walls_hit))
+    hit = next(f for f in findings if f.id == "recess-hits-stud")
+    assert "stud 1" in hit.summary
+
+
+def test_recess_deeper_than_wall(tmp_path):
+    room = make_room(tmp_path, "", walls=WALLS.replace("depth: 3.5", "depth: 4"))
+    assert "recess-too-deep" in ids(run(room), Severity.DECISION)
+
+
+def test_bad_references_are_errors(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: framing
+        wall: up-there
+        along: {offset: 20, from: middle, to: center}
+        up: {offset: 42, from: recess.top, to: center}
+      - id: thing
+        type: hot-tub
+        phase: trim-out
+    """,
+    )
+    errors = ids(run(room), Severity.ERROR)
+    assert {"unknown-phase", "unknown-wall", "bad-datum", "unknown-type"} <= errors
+
+
+def test_finished_floor_needs_floor_layers(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: toilet
+        type: toilet
+        phase: trim-out
+        back_to: north
+        plan:
+          - {offset: 0, from: north, to: near-edge}
+          - {offset: 15, from: west, to: center}
+    """,
+    )
+    findings = run(room)
+    assert "floor-layers-needed" in ids(findings, Severity.NEEDED)
+    assert "typical-size-used" in ids(findings, Severity.ASSUMPTION)
+    assert ids(findings, Severity.ERROR) == set()
+
+
+def test_element_past_the_corner(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: light
+        type: vanity-light
+        phase: trim-out
+        wall: north
+        along: {offset: 5, from: right-corner, to: center}
+        up: {offset: 80, from: subfloor, to: center}
+    """,
+    )
+    assert "past-corner" in ids(run(room), Severity.ERROR)
+
+
+def test_bare_number_needs_a_unit(tmp_path):
+    room = make_room(tmp_path, "", renovation=RENOVATION.replace("default_unit: in\n", ""))
+    assert "bad-length" in ids(run(room), Severity.ERROR)
+
+
+def test_cli_check_json(tmp_path, capsys):
+    room = make_room(tmp_path, "", walls=WALLS.replace("width: 14", "width: 16"))
+    assert main(["check", str(room), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data[0]["id"] == "recess-exceeds-stud-bay"
+    assert data[0]["options"]
+
+
+def test_cli_check_fails_on_errors(tmp_path, capsys):
+    assert main(["check", str(tmp_path)]) == 1
+    assert "no renovation.yaml" in capsys.readouterr().out

@@ -1,0 +1,137 @@
+# Spec format
+
+A renovation is a folder:
+
+```
+<renovation>/
+  renovation.yaml
+  spaces/<space>.yaml
+```
+
+Run `homereno check <renovation>` to validate it. Every problem, missing value, and
+assumption is reported as a finding (see `docs/architecture.md`).
+
+## Lengths
+
+Write lengths the way you would say them:
+
+| Form | Example |
+|---|---|
+| Inches | `60 in`, `60"`, `14-1/2 in`, `2 1/2 in`, `1/2 in` |
+| Feet and inches | `5 ft`, `5'`, `5' 2-1/2"`, `5 ft 2 in` |
+| Metric | `1524 mm`, `152.4 cm`, `1.5 m` |
+| Bare number | `60`, which uses `default_unit` from `renovation.yaml` |
+
+Write `TBD` for any value that is not known yet. `TBD` is never an error. It is reported
+as a value that is still needed, so the interview can ask for it later. A value that is
+simply left out is an error, because then nobody can tell whether it was forgotten.
+
+## Positions
+
+Every position says how far, measured **from** what, **to** which point of the item:
+
+```yaml
+along: { offset: 30 in, from: left-corner, to: center }  # along a wall
+up:    { offset: 42 in, from: subfloor,    to: bottom }  # height
+```
+
+| Axis | `from` | `to` |
+|---|---|---|
+| `along` | `left-corner`, `right-corner` (facing the wall from inside the room), or another item's edge | `left-edge`, `center`, `right-edge` |
+| `up` | `subfloor`, `finished-floor`, `ceiling`, or another item's edge | `bottom`, `center`, `top` |
+| `plan` | a wall id (distance straight out from that wall's studs) | `near-edge`, `center`, `far-edge` |
+
+Another item's edge is written `<id>.<edge>`, for example `tub.top` or
+`countertop.top`. Edges are `left-edge`, `center`, `right-edge`, `bottom`, `top`.
+
+`finished-floor` depends on the floor layers, so a spec that uses it must list them.
+
+## renovation.yaml
+
+```yaml
+renovation: bathroom
+title: Bathroom renovation
+default_unit: in          # mm, cm, m, in, or ft
+phases: [existing, rough-in, board, trim-out]   # in construction order
+spaces: [bathroom]        # files under spaces/
+```
+
+Phase names are slugs. Their order in the list is the construction order.
+
+## spaces/&lt;space&gt;.yaml
+
+```yaml
+space: bathroom
+ceiling: { offset: 96 in, from: subfloor, to: joists }   # to: joists | finished-ceiling
+
+walls:                      # clockwise, seen from above
+  - id: north
+    length: 96 in           # corner to corner, along the face of the studs
+    turn: right             # direction of the next wall (default right)
+    framing:
+      stud: 2x4             # 2x4 or 2x6
+      spacing: 16 in        # center to center, or list measured positions:
+      # studs:
+      #   - { offset: 15.25 in, from: left-corner, to: center }
+    openings:
+      - id: med-cab-recess
+        kind: recess        # window | door | recess | pass-through
+        phase: rough-in
+        width: 14 in
+        height: 24 in
+        depth: 3.5 in       # required for a recess
+        along: { offset: 30 in, from: left-corner, to: center }
+        up: { offset: 48 in, from: finished-floor, to: bottom }
+
+floor:
+  layers:                   # bottom to top, on top of the subfloor
+    - { material: cement-board, thickness: 1/2 in, phase: board }
+
+elements:
+  - id: vanity-light-box
+    type: electrical-box    # from the catalog
+    phase: rough-in
+    wall: north
+    along: { offset: 30 in, from: left-corner, to: center }
+    up: { offset: 80 in, from: finished-floor, to: center }
+
+  - id: toilet
+    type: toilet
+    phase: trim-out
+    back_to: north          # for items with a back and a front
+    plan:                   # distances from two walls that meet at a corner
+      - { offset: 0 in, from: north, to: near-edge }
+      - { offset: 18 in, from: west, to: center }
+    size: { width: 15 in, depth: 28 in, height: 30 in }
+```
+
+### Walls
+
+List the walls going clockwise around the room, seen from above. Standing inside and
+facing a wall, its left corner is where the previous wall ends. In an L-shaped room, the
+inside corner turns `left`. The check confirms that the lengths close into a room.
+
+### Elements
+
+Each element has a catalog `type` (see `src/home_renovations/library/catalog.yaml`) and a
+`phase`. The catalog decides how it is placed:
+
+- `mount: wall` items need `wall`, `along`, and `up`. Windows and doors use
+  `fills: <opening-id>` instead and take their size from the opening.
+- `mount: plan` items need `plan` (two distances, from two walls that meet), and `up`
+  unless the catalog gives a default (for example, a toilet sits on the finished floor).
+  Items with a front and back also need `back_to`.
+
+`size` has `width` (left to right, facing the item), `depth` (out from its back), and
+`height`. Sizes left out use the catalog's typical size and are reported as assumptions.
+`mount` can be overridden per element, for example a wall-mounted faucet.
+
+Something installed in two stages, such as an electrical box (rough-in) and the light
+that attaches to it (trim-out), is two elements. Place the second one relative to the
+first: `along: { offset: 0 in, from: vanity-light-box.center, to: center }`.
+
+## Not covered yet
+
+- Wall layers (board, membrane, tile) and finish zones on walls.
+- Tile patterns.
+- Rooms that share walls with other rooms.
