@@ -39,6 +39,28 @@ UNKNOWN_REF = "TBD"
 UNKNOWN = Position(None, UNKNOWN_REF, UNKNOWN_REF)
 
 
+@dataclass(frozen=True)
+class Between:
+    """Placed in the space between two starting points.
+
+    `at` is the share of the free space that goes before the item (below it, or to its
+    left): 0 touches `start`, 0.5 leaves equal gaps, 1 touches `end`.
+    """
+
+    start: str
+    end: str
+    at: float | None
+
+    known = True
+
+    @property
+    def refs(self) -> tuple[str, str]:
+        return (self.start, self.end)
+
+
+Placement = Position | Between
+
+
 @dataclass
 class Opening:
     id: str
@@ -48,8 +70,8 @@ class Opening:
     width: float | None
     height: float | None
     depth: float | None
-    along: Position | None
-    up: Position | None
+    along: Placement | None
+    up: Placement | None
     where: str
 
 
@@ -87,8 +109,8 @@ class Element:
     phase: str | None
     mount: str | None
     wall: str | None
-    along: Position | None
-    up: Position | None
+    along: Placement | None
+    up: Placement | None
     plan: list[Position] | None
     back_to: str | None
     fills: str | None

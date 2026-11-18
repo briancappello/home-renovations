@@ -16,9 +16,10 @@ from home_renovations.findings import Finding, Severity
 from home_renovations.library import Catalog, CatalogType, IfcMapping
 from home_renovations.spec.model import (
     SIZE_KEYS,
+    Between,
     Element,
     Opening,
-    Position,
+    Placement,
     Renovation,
     Space,
     Wall,
@@ -332,10 +333,13 @@ class _Builder:
         except Unresolved:
             return None
 
-    def _line(self, wall_id: str | None, along: Position | None) -> WallLine:
-        if wall_id is None and along is not None and along.known and "." in along.from_:
-            ref = self._ref(along.from_.rpartition(".")[0])
-            wall_id = ref.host or self._wall_facing(ref)
+    def _line(self, wall_id: str | None, along: Placement | None) -> WallLine:
+        if wall_id is None and along is not None and along.known:
+            refs = along.refs if isinstance(along, Between) else (along.from_,)
+            items = [r for r in refs if "." in r]
+            if items:
+                ref = self._ref(items[0].rpartition(".")[0])
+                wall_id = ref.host or self._wall_facing(ref)
         if wall_id is None or wall_id not in self.lines:
             raise Unresolved("its wall is not known")
         return self.lines[wall_id]
@@ -350,47 +354,72 @@ class _Builder:
                 return item.wall
         return None
 
-    def _along(self, pos: Position | None, line: WallLine, width: float) -> float:
+    def _datum_u(self, datum: str, line: WallLine) -> float:
+        """Distance along the wall, from its left corner, to a starting point."""
+        if datum == "left-corner":
+            return 0.0
+        if datum == "right-corner":
+            return line.length
+        ref_id, _, edge = datum.rpartition(".")
+        ref = self._ref(ref_id)
+        c = ref.center
+        u = (c[0] - line.start[0]) * line.direction[0] + (c[1] - line.start[1]) * line.direction[1]
+        h = ref.half_extent(line.direction)
+        return {"left-edge": u - h, "center": u, "right-edge": u + h}.get(edge, u)
+
+    def _datum_z(self, datum: str) -> float:
+        """Height of a starting point."""
+        if datum == "subfloor":
+            return 0.0
+        if datum == "finished-floor":
+            return self.finished_floor
+        if datum == "ceiling":
+            return self.ceiling_z
+        ref_id, _, edge = datum.rpartition(".")
+        ref = self._ref(ref_id)
+        return {"bottom": ref.z, "center": ref.z + ref.height / 2, "top": ref.z + ref.height}.get(
+            edge, ref.z
+        )
+
+    def _between(self, pos: Between, start: float, end: float, size: float) -> float:
+        """Where the item starts, given the two ends of the space it sits in."""
+        if pos.at is None:
+            raise Unresolved("how far between its two starting points it sits is not known")
+        free = end - start - size
+        if free < -0.5:
+            raise Unresolved(
+                f"it does not fit between '{pos.start}' and '{pos.end}': it is "
+                f"{self.fmt(size)}, the space is {self.fmt(max(end - start, 0.0))}"
+            )
+        return start + pos.at * max(free, 0.0)
+
+    def _along(self, pos: Placement | None, line: WallLine, width: float) -> float:
         """Distance from the wall's left corner to the item's center."""
-        if pos is None or not pos.known or pos.offset is None:
+        if pos is None or not pos.known:
             raise Unresolved("its position along the wall is not known")
-        if pos.from_ == "left-corner":
-            point = pos.offset
-        elif pos.from_ == "right-corner":
+        if isinstance(pos, Between):
+            start = self._datum_u(pos.start, line)
+            end = self._datum_u(pos.end, line)
+            return self._between(pos, start, end, width) + width / 2
+        if pos.offset is None:
+            raise Unresolved("its position along the wall is not known")
+        if pos.from_ == "right-corner":
             point = line.length - pos.offset
         else:
-            ref_id, _, edge = pos.from_.rpartition(".")
-            ref = self._ref(ref_id)
-            c = ref.center
-            u = (c[0] - line.start[0]) * line.direction[0] + (
-                c[1] - line.start[1]
-            ) * line.direction[1]
-            h = ref.half_extent(line.direction)
-            point = {"left-edge": u - h, "center": u, "right-edge": u + h}.get(edge, u)
-            point += pos.offset
+            point = self._datum_u(pos.from_, line) + pos.offset
         return {"left-edge": point + width / 2, "center": point, "right-edge": point - width / 2}[
             pos.to
         ]
 
-    def _up(self, pos: Position | None, height: float) -> float:
+    def _up(self, pos: Placement | None, height: float) -> float:
         """Height of the item's bottom."""
-        if pos is None or not pos.known or pos.offset is None:
+        if pos is None or not pos.known:
             raise Unresolved("its height is not known")
-        if pos.from_ == "subfloor":
-            base = 0.0
-        elif pos.from_ == "finished-floor":
-            base = self.finished_floor
-        elif pos.from_ == "ceiling":
-            base = self.ceiling_z
-        else:
-            ref_id, _, edge = pos.from_.rpartition(".")
-            ref = self._ref(ref_id)
-            base = {
-                "bottom": ref.z,
-                "center": ref.z + ref.height / 2,
-                "top": ref.z + ref.height,
-            }.get(edge, ref.z)
-        point = base + pos.offset
+        if isinstance(pos, Between):
+            return self._between(pos, self._datum_z(pos.start), self._datum_z(pos.end), height)
+        if pos.offset is None:
+            raise Unresolved("its height is not known")
+        point = self._datum_z(pos.from_) + pos.offset
         return {"bottom": point, "center": point - height / 2, "top": point - height}[pos.to]
 
     def _opening(self, opening: Opening) -> Box:

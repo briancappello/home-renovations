@@ -213,3 +213,48 @@ def test_dependency_message_names_the_missing_item(tmp_path):
     notes = {f.subject: f.summary for f in scene.findings if f.id == "not-shown"}
     assert "depth is not known" in notes["cabinet"]
     assert "depends on 'cabinet'" in notes["light-box"]
+
+
+BETWEEN = """
+elements:
+  - id: cabinet
+    type: vanity-cabinet
+    phase: trim-out
+    back_to: top
+    plan:
+      - {offset: 0, from: top, to: near-edge}
+      - {offset: 0, from: left, to: near-edge}
+    size: {width: 54, depth: 21, height: 34}
+  - id: light
+    type: vanity-light
+    phase: trim-out
+    along: {offset: 0, from: cabinet.center, to: center}
+    up: {offset: 86, from: subfloor, to: top}
+  - id: mirror
+    type: recessed-medicine-cabinet
+    phase: trim-out
+    along: {between: [left-corner, cabinet.right-edge], at: 0.5}
+    up: {between: [cabinet.top, light.bottom], at: AT}
+    size: {width: 16, depth: 3.5, height: 26}
+"""
+
+
+def test_between_leaves_equal_gaps(tmp_path):
+    mirror = boxes(scene_for(tmp_path, BETWEEN.replace("AT", "0.5")))["mirror"]
+    # Light bottom: 96 - 10 - 6 = 80. Space 34..80 = 46, mirror 26, so 10 above and below.
+    assert mirror.z == pytest.approx(44 * IN)
+    assert mirror.center[0] == pytest.approx(27 * IN)  # centered over the 54 in cabinet
+
+
+def test_between_closer_to_the_start(tmp_path):
+    mirror = boxes(scene_for(tmp_path, BETWEEN.replace("AT", "0.25")))["mirror"]
+    assert mirror.z == pytest.approx((34 + 0.25 * 20) * IN)
+
+
+def test_between_that_does_not_fit(tmp_path):
+    body = BETWEEN.replace("AT", "0.5").replace("height: 26}", "height: 50}")
+    scene = scene_for(tmp_path, body)
+    assert "mirror" not in boxes(scene)
+    note = next(f for f in scene.findings if f.subject == "mirror")
+    assert "does not fit between 'cabinet.top' and 'light.bottom'" in note.summary
+

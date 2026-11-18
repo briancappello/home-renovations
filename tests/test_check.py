@@ -352,3 +352,29 @@ def test_rough_values_are_reported_as_assumptions(tmp_path):
     assert rough.severity == Severity.ASSUMPTION
     assert "width of opening 'recess'" in rough.summary and "14 in" in rough.summary
     assert ids(findings, Severity.ERROR) == set()
+
+
+def test_between_positions_are_checked(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {between: [left-corner, recess.left-edge], at: TBD}
+        up: {between: [subfloor, nowhere.top], at: 0.5}
+      - id: box2
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {between: [left-corner, right-corner], at: 2}
+        up: {offset: 42, from: subfloor, to: center}
+    """,
+    )
+    findings = run(room)
+    assert any("how far between" in f.summary for f in findings if f.severity == Severity.NEEDED)
+    errors = [f for f in findings if f.severity == Severity.ERROR]
+    assert any("'nowhere.top' is not a starting point" in f.summary for f in errors)
+    assert any("from 0 to 1" in f.summary for f in errors)

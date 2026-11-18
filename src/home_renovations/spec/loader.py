@@ -22,10 +22,12 @@ from home_renovations.spec.model import (
     TURNS,
     UNKNOWN,
     UNKNOWN_REF,
+    Between,
     Element,
     Framing,
     Layer,
     Opening,
+    Placement,
     Position,
     Renovation,
     Space,
@@ -54,6 +56,7 @@ ELEMENT_KEYS = {
 }
 LAYER_KEYS = {"material", "thickness", "phase"}
 POSITION_KEYS = {"offset", "from", "to"}
+BETWEEN_KEYS = {"between", "at"}
 
 
 class Reader:
@@ -158,6 +161,38 @@ class Reader:
         if origin is None or to is None:
             return None
         return Position(offset, origin, to)
+
+
+def _placement(
+    r: Reader, node: dict[str, Any], key: str, where: str, describe: str, subject: str | None
+) -> Placement | None:
+    value = node.get(key)
+    if not (isinstance(value, dict) and "between" in value):
+        return r.position(node, key, where, describe, subject)
+    here = f"{where} › {key}"
+    data = r.mapping(value, here, BETWEEN_KEYS)
+    ends = data.get("between")
+    if not (isinstance(ends, list) and len(ends) == 2 and all(isinstance(e, str) for e in ends)):
+        r.error(
+            "bad-between",
+            f"{here} › between",
+            "'between' needs exactly two starting points, like [faucet.top, light.bottom].",
+            subject,
+        )
+        return None
+    at = data.get("at")
+    if is_tbd(at):
+        r.needed(f"{here} › at", f"Needed: {describe} (how far between the two).", subject)
+        at = None
+    elif isinstance(at, bool) or not isinstance(at, int | float) or not 0 <= at <= 1:
+        r.error(
+            "bad-between",
+            f"{here} › at",
+            "'at' must be a number from 0 to 1 (0.5 leaves equal gaps).",
+            subject,
+        )
+        return None
+    return Between(ends[0], ends[1], None if at is None else float(at))
 
 
 def load_renovation(path: Path) -> tuple[Renovation | None, list[Finding]]:
@@ -334,8 +369,8 @@ def _read_opening(r: Reader, raw: Any, where: str) -> Opening:
             oid,
             required=kind == "recess",
         ),
-        along=r.position(data, "along", where, f"where opening '{oid}' is along its wall", oid),
-        up=r.position(data, "up", where, f"how high opening '{oid}' is", oid),
+        along=_placement(r, data, "along", where, f"where opening '{oid}' is along its wall", oid),
+        up=_placement(r, data, "up", where, f"how high opening '{oid}' is", oid),
         where=where,
     )
 
@@ -399,8 +434,8 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
         phase=r.text(data, "phase", where),
         mount=mount,
         wall=str(wall) if wall is not None else None,
-        along=r.position(data, "along", where, f"where '{eid}' is along its wall", eid),
-        up=r.position(data, "up", where, f"how high '{eid}' is", eid),
+        along=_placement(r, data, "along", where, f"where '{eid}' is along its wall", eid),
+        up=_placement(r, data, "up", where, f"how high '{eid}' is", eid),
         plan=plan,
         back_to=str(back_to) if back_to is not None else None,
         fills=r.text(data, "fills", where, required=False),

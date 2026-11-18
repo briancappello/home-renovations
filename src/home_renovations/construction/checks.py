@@ -18,8 +18,10 @@ from home_renovations.spec.model import (
     UNKNOWN_REF,
     UP_FROM,
     UP_TO,
+    Between,
     Element,
     Opening,
+    Placement,
     Position,
     Renovation,
     Space,
@@ -132,7 +134,7 @@ def _check_ceiling(ctx: Context) -> None:
 
 
 def _check_position(
-    ctx: Context, pos: Position | None, axis: str, subject: str, where: str
+    ctx: Context, pos: Placement | None, axis: str, subject: str, where: str
 ) -> None:
     if pos is None or not pos.known:
         return
@@ -157,22 +159,19 @@ def _check_position(
         return
 
     fixed_from, allowed_to = (ALONG_FROM, ALONG_TO) if axis == "along" else (UP_FROM, UP_TO)
-    if pos.from_ not in fixed_from:
-        ref, _, edge = pos.from_.rpartition(".")
-        if not ref or ref not in ctx.items or edge not in ELEMENT_EDGES:
+    if isinstance(pos, Between):
+        for ref in pos.refs:
+            _check_ref(ctx, ref, fixed_from, subject, where)
+        if pos.start == pos.end:
             ctx.add(
                 "bad-datum",
                 Severity.ERROR,
-                f"'{pos.from_}' is not a starting point I know. Use one of "
-                f"{', '.join(fixed_from)}, or another item's edge such as "
-                f"'tub.top'.",
+                f"'{subject}' is placed between '{pos.start}' and itself.",
                 subject,
                 where,
             )
-        elif ref == subject:
-            ctx.add(
-                "bad-datum", Severity.ERROR, f"'{subject}' is measured from itself.", subject, where
-            )
+        return
+    _check_ref(ctx, pos.from_, fixed_from, subject, where)
     if pos.to not in allowed_to:
         ctx.add(
             "bad-datum",
@@ -180,6 +179,25 @@ def _check_position(
             f"'to' must be one of: {', '.join(allowed_to)}.",
             subject,
             where,
+        )
+
+
+def _check_ref(ctx: Context, datum: str, fixed: tuple[str, ...], subject: str, where: str) -> None:
+    if datum in fixed:
+        return
+    ref, _, edge = datum.rpartition(".")
+    if not ref or ref not in ctx.items or edge not in ELEMENT_EDGES:
+        ctx.add(
+            "bad-datum",
+            Severity.ERROR,
+            f"'{datum}' is not a starting point I know. Use one of "
+            f"{', '.join(fixed)}, or another item's edge such as 'tub.top'.",
+            subject,
+            where,
+        )
+    elif ref == subject:
+        ctx.add(
+            "bad-datum", Severity.ERROR, f"'{subject}' is measured from itself.", subject, where
         )
 
 
@@ -256,7 +274,7 @@ def _check_closure(ctx: Context) -> None:
 
 def _span(pos: Position | None, width: float | None, wall: Wall) -> tuple[float, float] | None:
     """Return (start, end) along the wall from its left corner, when it can be worked out."""
-    if pos is None or not pos.known or pos.offset is None or width is None:
+    if not isinstance(pos, Position) or not pos.known or pos.offset is None or width is None:
         return None
     if pos.from_ == "left-corner":
         point = pos.offset
@@ -371,7 +389,7 @@ def _check_finished_floor_known(ctx: Context) -> None:
     heights = [_effective_up(ctx, e) for e in ctx.space.elements]
     heights += [o.up for o in ctx.space.openings]
     heights.append(ctx.space.ceiling)
-    uses = [p for p in heights if p is not None and p.known and p.from_ == "finished-floor"]
+    uses = [p for p in heights if p is not None and p.known and "finished-floor" in _refs(p)]
     if uses and not ctx.space.floor_layers:
         ctx.add(
             "floor-layers-needed",
@@ -413,6 +431,10 @@ def _check_element(ctx: Context, element: Element) -> None:
     _check_size(ctx, element, ctype)
 
 
+def _refs(pos: Placement) -> tuple[str, ...]:
+    return pos.refs if isinstance(pos, Between) else (pos.from_,)
+
+
 def _wall_of(ctx: Context, item_id: str, seen: frozenset[str] = frozenset()) -> str | None:
     """The wall an item is on or backs onto, following relative positions."""
     if item_id in seen:
@@ -430,13 +452,14 @@ def _wall_of(ctx: Context, item_id: str, seen: frozenset[str] = frozenset()) -> 
 
 
 def _infer_wall(
-    ctx: Context, wall_id: str | None, along: Position | None, seen: frozenset[str] = frozenset()
+    ctx: Context, wall_id: str | None, along: Placement | None, seen: frozenset[str] = frozenset()
 ) -> str | None:
     """Use the given wall, or the wall of the item that `along` is measured from."""
     if wall_id is not None:
         return wall_id
-    if along is not None and along.known and along.from_ not in ALONG_FROM:
-        ref = along.from_.rpartition(".")[0]
+    item_refs = [r for r in _refs(along) if r not in ALONG_FROM] if along is not None else []
+    if along is not None and along.known and item_refs:
+        ref = item_refs[0].rpartition(".")[0]
         if ref:
             return _wall_of(ctx, ref, seen)
     return None
