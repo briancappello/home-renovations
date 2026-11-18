@@ -335,3 +335,11 @@ def test_filling_element_takes_the_opening_wall(tmp_path):
     """,
     )
     assert ids(run(room), Severity.ERROR) == set()
+
+
+def test_unknown_stud_size_is_needed_and_bay_still_checked(tmp_path):
+    walls = WALLS.replace("stud: 2x4", "stud: TBD").replace("width: 14", "width: 16")
+    findings = run(make_room(tmp_path, "", walls=walls))
+    assert ids(findings, Severity.ERROR) == set()
+    assert any("stud size on wall 'north'" in f.summary for f in findings)
+    assert "recess-exceeds-stud-bay" in ids(findings, Severity.DECISION)

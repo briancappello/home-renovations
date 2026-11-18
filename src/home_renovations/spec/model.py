@@ -17,7 +17,9 @@ SIZE_KEYS = ("width", "depth", "height")
 MOUNTS = ("wall", "plan")
 OPENING_KINDS = ("window", "door", "recess", "pass-through")
 TURNS = ("right", "left")
+# Actual (thickness, depth) in mm. Every 2x stud is 1-1/2 in thick; only the depth differs.
 STUD_SIZES = {"2x4": (38.1, 88.9), "2x6": (38.1, 139.7)}
+STUD_THICKNESS = 38.1
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,7 @@ class Opening:
 class Framing:
     stud: str
     stud_width: float
-    stud_depth: float
+    stud_depth: float | None
     spacing: float | None
     studs: list[Position] | None
     where: str

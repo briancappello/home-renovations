@@ -299,7 +299,11 @@ def _check_recess(ctx: Context, wall: Wall, opening: Opening) -> None:
         )
         return
 
-    if opening.depth is not None and opening.depth > framing.stud_depth + 0.5:
+    if (
+        opening.depth is not None
+        and framing.stud_depth is not None
+        and opening.depth > framing.stud_depth + 0.5
+    ):
         ctx.add(
             "recess-too-deep",
             Severity.DECISION,

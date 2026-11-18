@@ -69,7 +69,7 @@ walls:                      # clockwise, seen from above
     length: 96 in           # corner to corner, along the face of the studs
     turn: right             # direction of the next wall (default right)
     framing:
-      stud: 2x4             # 2x4 or 2x6
+      stud: 2x4             # 2x4, 2x6, or TBD
       spacing: 16 in        # center to center, or list measured positions:
       # studs:
       #   - { offset: 15.25 in, from: left-corner, to: center }

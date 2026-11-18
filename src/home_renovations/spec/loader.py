@@ -18,6 +18,7 @@ from home_renovations.spec.model import (
     OPENING_KINDS,
     SIZE_KEYS,
     STUD_SIZES,
+    STUD_THICKNESS,
     TURNS,
     UNKNOWN,
     UNKNOWN_REF,
@@ -250,7 +251,12 @@ def _read_wall(r: Reader, raw: Any, where: str) -> Wall:
 def _read_framing(r: Reader, raw: Any, where: str, wall_id: str) -> Framing | None:
     data = r.mapping(raw, where, FRAMING_KEYS)
     stud = str(data.get("stud", ""))
-    if stud not in STUD_SIZES:
+    if is_tbd(stud):
+        r.needed(
+            f"{where} › stud", f"Needed: the stud size on wall '{wall_id}' (2x4 or 2x6).", wall_id
+        )
+        width, depth = STUD_THICKNESS, None
+    elif stud not in STUD_SIZES:
         r.error(
             "bad-stud",
             f"{where} › stud",
@@ -258,7 +264,8 @@ def _read_framing(r: Reader, raw: Any, where: str, wall_id: str) -> Framing | No
             wall_id,
         )
         return None
-    width, depth = STUD_SIZES[stud]
+    else:
+        width, depth = STUD_SIZES[stud]
     spacing = r.length(
         data,
         "spacing",
