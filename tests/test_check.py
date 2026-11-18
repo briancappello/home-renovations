@@ -259,7 +259,9 @@ def test_opening_on_unknown_wall_is_an_error(tmp_path):
 
 
 def test_standard_parts_do_not_ask_about_size(tmp_path):
-    room = make_room(tmp_path, """
+    room = make_room(
+        tmp_path,
+        """
     elements:
       - id: box
         type: electrical-box
@@ -267,5 +269,55 @@ def test_standard_parts_do_not_ask_about_size(tmp_path):
         wall: north
         along: {offset: 20, from: left-corner, to: center}
         up: {offset: 42, from: subfloor, to: center}
-    """)
+    """,
+    )
     assert run(room) == []
+
+
+def test_wall_is_taken_from_the_reference_item(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: rough-in
+        wall: north
+        along: {offset: 20, from: left-corner, to: center}
+        up: {offset: 42, from: subfloor, to: center}
+      - id: switch
+        type: switch
+        phase: trim-out
+        along: {offset: 0, from: box.center, to: center}
+        up: {offset: 0, from: box.center, to: center}
+      - id: cabinet
+        type: vanity-cabinet
+        phase: trim-out
+        back_to: east
+        plan:
+          - {offset: 0, from: east, to: near-edge}
+          - {offset: 10, from: north, to: near-edge}
+        size: {width: 30, depth: 21, height: 34}
+      - id: light-box
+        type: electrical-box
+        phase: rough-in
+        along: {offset: 0, from: cabinet.center, to: center}
+        up: {offset: 80, from: subfloor, to: center}
+    """,
+    )
+    assert ids(run(room), Severity.ERROR) == set()
+
+
+def test_missing_wall_without_reference_is_an_error(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: box
+        type: electrical-box
+        phase: rough-in
+        along: {offset: 20, from: left-corner, to: center}
+        up: {offset: 42, from: subfloor, to: center}
+    """,
+    )
+    assert "missing-value" in ids(run(room), Severity.ERROR)

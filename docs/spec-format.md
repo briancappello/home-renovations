@@ -132,6 +132,10 @@ Something installed in two stages, such as an electrical box (rough-in) and the 
 that attaches to it (trim-out), is two elements. Place the second one relative to the
 first: `along: { offset: 0 in, from: vanity-light-box.center, to: center }`.
 
+When `along` is measured from another item, `wall` can be left out: the item is on the
+same wall as the one it is measured from (for `plan` items, the wall in their `back_to`).
+This works for openings too.
+
 ## Not covered yet
 
 - Wall layers (board, membrane, tile) and finish zones on walls.

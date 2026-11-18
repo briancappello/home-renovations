@@ -199,7 +199,8 @@ def _check_walls(ctx: Context) -> None:
         _check_phase(ctx, opening.phase, opening.id, opening.where)
         _check_position(ctx, opening.along, "along", opening.id, opening.where)
         _check_position(ctx, opening.up, "up", opening.id, opening.where)
-        wall = _check_wall_ref(ctx, opening.wall, opening.id, opening.where)
+        wall_id = _infer_wall(ctx, opening.wall, opening.along)
+        wall = _check_wall_ref(ctx, wall_id, opening.id, opening.where)
         if wall:
             _check_fits_on_wall(ctx, wall, opening.along, opening.width, opening.id, opening.where)
             if opening.kind == "recess":
@@ -408,12 +409,42 @@ def _check_element(ctx: Context, element: Element) -> None:
     _check_size(ctx, element, ctype)
 
 
+def _wall_of(ctx: Context, item_id: str, seen: frozenset[str] = frozenset()) -> str | None:
+    """The wall an item is on or backs onto, following relative positions."""
+    if item_id in seen:
+        return None
+    seen = seen | {item_id}
+    for opening in ctx.space.openings:
+        if opening.id == item_id:
+            return _infer_wall(ctx, opening.wall, opening.along, seen)
+    for element in ctx.space.elements:
+        if element.id == item_id:
+            if element.back_to is not None:
+                return element.back_to
+            return _infer_wall(ctx, element.wall, element.along, seen)
+    return None
+
+
+def _infer_wall(
+    ctx: Context, wall_id: str | None, along: Position | None, seen: frozenset[str] = frozenset()
+) -> str | None:
+    """Use the given wall, or the wall of the item that `along` is measured from."""
+    if wall_id is not None:
+        return wall_id
+    if along is not None and along.known and along.from_ not in ALONG_FROM:
+        ref = along.from_.rpartition(".")[0]
+        if ref:
+            return _wall_of(ctx, ref, seen)
+    return None
+
+
 def _check_wall_ref(ctx: Context, wall_id: str | None, subject: str, where: str) -> Wall | None:
     if wall_id is None:
         ctx.add(
             "missing-value",
             Severity.ERROR,
-            f"Say which wall '{subject}' is on ('wall').",
+            f"Say which wall '{subject}' is on ('wall'), or measure its 'along' position "
+            "from another item on that wall.",
             subject,
             where,
         )
@@ -434,7 +465,8 @@ def _check_wall_ref(ctx: Context, wall_id: str | None, subject: str, where: str)
 
 
 def _check_wall_element(ctx: Context, element: Element, ctype: CatalogType) -> None:
-    wall = _check_wall_ref(ctx, element.wall, element.id, element.where)
+    wall_id = _infer_wall(ctx, element.wall, element.along)
+    wall = _check_wall_ref(ctx, wall_id, element.id, element.where)
     if element.fills:
         if wall and element.fills not in {o.id for o in ctx.space.openings if o.wall == wall.id}:
             ctx.add(
