@@ -8,6 +8,7 @@
 # oriented: plan elements that have a back and a front need `back_to: <wall>`.
 # up: default vertical placement, used when the spec does not give one.
 # fills_opening: the element takes its size from the wall opening it fills.
+# in_wall: wall items that sit inside the wall cavity instead of in front of it.
 # standard_size: a standard part (box, stub-out). Its typical size is not worth asking about.
 
 types:
@@ -32,6 +33,7 @@ types:
     mount: wall
     size: { width: 6 in, depth: 3.5 in, height: 6 in }
     standard_size: true
+    in_wall: true
 
   shower-valve-trim:
     label: shower valve handle and trim plate
@@ -113,6 +115,7 @@ types:
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: MedicineCabinet }
     mount: wall
     size: { width: 16 in, depth: 3.5 in, height: 26 in }
+    in_wall: true
 
   electrical-box:
     label: electrical box in the wall
@@ -120,6 +123,7 @@ types:
     mount: wall
     size: { width: 2 in, depth: 3.5 in, height: 3 in }
     standard_size: true
+    in_wall: true
 
   ceiling-box:
     label: electrical box in the ceiling
@@ -169,6 +173,7 @@ types:
     mount: wall
     size: { depth: 1.5 in, height: 3.5 in }
     standard_size: true
+    in_wall: true
 
   window:
     label: window

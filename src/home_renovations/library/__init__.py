@@ -29,6 +29,7 @@ class CatalogType:
     up: Position | None
     fills_opening: bool
     standard_size: bool
+    in_wall: bool
 
 
 Catalog = dict[str, CatalogType]
@@ -59,5 +60,6 @@ def parse_catalog(data: dict) -> Catalog:
             up=Position(parse_length(up["offset"], None), up["from"], up["to"]) if up else None,
             fills_opening=bool(raw.get("fills_opening", False)),
             standard_size=bool(raw.get("standard_size", False)),
+            in_wall=bool(raw.get("in_wall", False)),
         )
     return catalog

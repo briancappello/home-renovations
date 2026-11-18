@@ -13,7 +13,9 @@ from pathlib import Path
 
 from home_renovations import __version__, doctor
 from home_renovations.construction.checks import check_renovation
-from home_renovations.findings import Severity, sort_findings
+from home_renovations.construction.geometry import Scene, build_scenes
+from home_renovations.findings import Finding, Severity, sort_findings
+from home_renovations.ifc.writer import write_ifc
 from home_renovations.library import load_catalog
 from home_renovations.spec.loader import load_renovation
 
@@ -64,6 +66,45 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 1 if any(f.severity == Severity.ERROR for f in findings) else 0
 
 
+def _print_findings(findings: list[Finding], as_json: bool) -> None:
+    findings = sort_findings(findings)
+    if as_json:
+        print(json.dumps([f.to_dict() for f in findings], indent=2))
+        return
+    for severity, title in SECTION_TITLES.items():
+        group = [f for f in findings if f.severity == severity]
+        if group:
+            print(f"\n{title} ({len(group)})")
+            for f in group:
+                print(f"  - {f.summary}")
+
+
+def _build(path: Path) -> tuple[list[Scene], Path | None, list[Finding]]:
+    renovation, findings = load_renovation(path)
+    if renovation is None or any(f.severity == Severity.ERROR for f in findings):
+        return [], None, findings
+    catalog = load_catalog()
+    findings = [f for f in check_renovation(renovation, catalog) if f.severity == Severity.ERROR]
+    if findings:
+        return [], None, findings
+    scenes = build_scenes(renovation, catalog)
+    findings = [f for scene in scenes for f in scene.findings]
+    if not all(scene.walls for scene in scenes):
+        return scenes, None, findings
+    model = write_ifc(scenes, renovation.title, path / "build" / "model.ifc")
+    return scenes, model, findings
+
+
+def _cmd_build(args: argparse.Namespace) -> int:
+    _, model, findings = _build(Path(args.renovation))
+    if args.json:
+        _print_findings(findings, True)
+    else:
+        print(f"Model written to {model}" if model else "The model could not be built.")
+        _print_findings(findings, False)
+    return 0 if model else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="homereno", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -77,6 +118,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("renovation", help="path to the renovation folder")
     p_check.add_argument("--json", action="store_true", help="machine-readable output")
     p_check.set_defaults(func=_cmd_check)
+
+    p_build = sub.add_parser("build", help="build the IFC model into <renovation>/build/")
+    p_build.add_argument("renovation", help="path to the renovation folder")
+    p_build.add_argument("--json", action="store_true", help="machine-readable output")
+    p_build.set_defaults(func=_cmd_build)
 
     return parser
 
