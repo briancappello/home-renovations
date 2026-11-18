@@ -1,0 +1,170 @@
+import textwrap
+
+import pytest
+from PIL import Image
+from shapely.geometry import Polygon
+
+from home_renovations.construction.finishes import FLOOR_SETTING, WALL_SETTING
+from home_renovations.construction.geometry import build_scenes
+from home_renovations.library import load_catalog
+from home_renovations.spec.loader import load_renovation
+
+IN = 25.4
+
+MATERIALS = """
+tiles:
+  marble:
+    size: { length: 23.62 in, width: 11.81 in }
+    thickness: 9.5 mm
+    finish: polished
+    images: [t/a.jpg, t/b.jpg]
+  plank:
+    size: { length: 47.24 in, width: 7.87 in }
+    thickness: 10 mm
+    finish: polished
+    images: [t/a.jpg]
+  mosaic:
+    mosaic: true
+    size: { length: 11.81 in, width: 11.81 in }
+    thickness: 8 mm
+    finish: glass
+    images: [t/a.jpg]
+"""
+
+# A 90 x 60 room; the tub fills the bottom-right corner alcove (60 x 30).
+SPACE = """
+space: room
+ceiling: {offset: 96, from: subfloor, to: joists}
+walls:
+  - {id: top, length: 90}
+  - {id: right, length: 60}
+  - {id: bottom, length: 90}
+  - {id: left, length: 60}
+openings:
+  - id: window-opening
+    wall: right
+    kind: window
+    phase: existing
+    width: 20
+    height: 30
+    along: {offset: 35, from: left-corner, to: left-edge}
+    up: {offset: 50, from: subfloor, to: bottom}
+  - id: niche
+    wall: bottom
+    kind: recess
+    phase: existing
+    width: 12
+    height: 24
+    depth: 3
+    along: {offset: 30, from: left-corner, to: center}
+    up: {offset: 40, from: subfloor, to: bottom}
+elements:
+  - id: tub
+    type: alcove-tub
+    phase: existing
+    back_to: bottom
+    plan:
+      - {offset: 0, from: bottom, to: near-edge}
+      - {offset: 0, from: right, to: near-edge}
+    size: {width: 60, depth: 30, height: 15}
+finishes:
+  - id: shower
+    phase: tile
+    region:
+      walls:
+        - { wall: right, start: { offset: 30, from: right-corner } }
+        - { wall: bottom, end: { offset: 60, from: left-corner } }
+      bottom: tub.top
+      top: ceiling
+    field: { tile: marble, offset: 1/3 }
+    features:
+      - band: { tile: mosaic, at: { offset: 48 in, from: subfloor } }
+  - id: niche-back
+    phase: tile
+    region: { opening: niche }
+    field: { tile: mosaic }
+  - id: floor
+    phase: tile
+    region: { floor: true, except: [tub] }
+    field: { tile: marble, pattern: grid }
+    features:
+      - border: { tile: plank }
+"""
+
+
+@pytest.fixture
+def scene(tmp_path):
+    (tmp_path / "spaces").mkdir()
+    (tmp_path / "t").mkdir()
+    for name in "ab":
+        Image.new("RGB", (8, 8)).save(tmp_path / "t" / f"{name}.jpg")
+    (tmp_path / "renovation.yaml").write_text(
+        textwrap.dedent("""
+        renovation: test
+        default_unit: in
+        phases: [existing, tile]
+        spaces: [room]
+    """)
+    )
+    (tmp_path / "materials.yaml").write_text(MATERIALS)
+    (tmp_path / "spaces" / "room.yaml").write_text(SPACE)
+    renovation, findings = load_renovation(tmp_path)
+    assert not [f for f in findings if f.severity.value == "error"], findings
+    (result,) = build_scenes(renovation, load_catalog())
+    return result
+
+
+def by_name(scene, prefix):
+    return [s for s in scene.surfaces if s.name.startswith(prefix)]
+
+
+def test_shower_tile_wraps_the_corner_and_skips_the_window(scene):
+    tiles = by_name(scene, "Tile/shower/")
+    assert {s.wall for s in tiles} == {"right", "bottom"}
+    for surface in tiles:
+        for face in surface.faces:
+            assert min(z for _, _, z in face) >= 15 * IN - 0.01  # above the tub rim
+            assert max(z for _, _, z in face) <= 96 * IN + 0.01
+    # The right wall runs down at x = 90; its tile face sits in front of the studs.
+    right = [f for s in tiles if s.wall == "right" and s.tile == "marble" for f in s.faces]
+    expected_x = 90 * IN - WALL_SETTING - 9.5
+    assert all(x == pytest.approx(expected_x) for f in right for x, _, _ in f)
+    # No tile inside the window opening (30 in of the right wall, 50..80 in up).
+    window = Polygon(
+        [(35 * IN, 50 * IN), (55 * IN, 50 * IN), (55 * IN, 80 * IN), (35 * IN, 80 * IN)]
+    )
+    for face in right:
+        flat = Polygon([(60 * IN - y, z) for _, y, z in face])
+        assert flat.intersection(window).area < 1.0
+
+
+def test_mosaic_band_in_the_shower(scene):
+    band = [s for s in by_name(scene, "Tile/shower/") if s.tile == "mosaic"]
+    zs = [z for s in band for f in s.faces for _, _, z in f]
+    assert min(zs) == pytest.approx(48 * IN) and max(zs) == pytest.approx(50 * IN)
+
+
+def test_floor_border_goes_around_the_tub(scene):
+    planks = [s for s in by_name(scene, "Tile/floor/") if s.tile == "plank"]
+    assert planks
+    z = FLOOR_SETTING + 10.0
+    assert all(p[2] == pytest.approx(z) for s in planks for f in s.faces for p in f)
+    tub = Polygon([(30 * IN, 0), (90 * IN, 0), (90 * IN, 30 * IN), (30 * IN, 30 * IN)])
+    for surface in by_name(scene, "Tile/floor/"):
+        for face in surface.faces:
+            assert Polygon([(x, y) for x, y, _ in face]).intersection(tub).area < 1.0
+
+
+def test_niche_back_sits_inside_the_wall(scene):
+    (niche,) = by_name(scene, "Tile/niche-back/")
+    ys = {round(y, 3) for f in niche.faces for _, y, _ in f}
+    # Bottom wall at y = 0, niche 3 in deep, back tiled with board and mosaic.
+    assert ys == {round(-3 * IN + WALL_SETTING + 8.0, 3)}
+    assert by_name(scene, "Grout/niche-back/")
+
+
+def test_texture_coordinates_match_faces(scene):
+    for surface in scene.surfaces:
+        assert len(surface.faces) == len(surface.uvs)
+        for face, uv in zip(surface.faces, surface.uvs, strict=True):
+            assert len(face) == len(uv) >= 3

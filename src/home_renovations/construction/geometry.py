@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
+from home_renovations.construction.errors import Unresolved
+from home_renovations.construction.finishes import Surface, build_surfaces
 from home_renovations.findings import Finding, Severity
 from home_renovations.library import Catalog, CatalogType, IfcMapping
 from home_renovations.spec.model import (
@@ -25,6 +28,9 @@ from home_renovations.spec.model import (
     Wall,
 )
 from home_renovations.spec.units import format_length
+
+if TYPE_CHECKING:
+    from home_renovations.spec.materials import Tile
 
 Vec = tuple[float, float]
 
@@ -104,22 +110,22 @@ class Scene:
     ceiling_z: float
     slabs: list[Slab] = field(default_factory=list)
     boxes: list[Box] = field(default_factory=list)
+    surfaces: list[Surface] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
-
-
-class Unresolved(Exception):
-    """An item cannot be placed yet; the message says what is missing."""
 
 
 def build_scenes(renovation: Renovation, catalog: Catalog) -> list[Scene]:
     unit = renovation.default_unit or "in"
-    return [_Builder(space, catalog, unit).build() for space in renovation.spaces]
+    return [_Builder(space, catalog, unit, renovation.tiles).build() for space in renovation.spaces]
 
 
 class _Builder:
-    def __init__(self, space: Space, catalog: Catalog, unit: str) -> None:
+    def __init__(
+        self, space: Space, catalog: Catalog, unit: str, tiles: dict[str, Tile] | None = None
+    ) -> None:
         self.space = space
         self.catalog = catalog
+        self.tiles = tiles or {}
         self.unit = unit
         self.findings: list[Finding] = []
         self.boxes: dict[str, Box] = {}
@@ -130,6 +136,7 @@ class _Builder:
         self.lines: dict[str, WallLine] = {}
         self.finished_floor = 0.0
         self.ceiling_z = 0.0
+        self.space_outline: list[Vec] = []
 
     def note(self, id: str, severity: Severity, summary: str, subject: str | None) -> None:
         self.findings.append(Finding(id, severity, summary, subject, self.space.file))
@@ -145,6 +152,7 @@ class _Builder:
             return Scene(self.space.id, [], [], 0.0, findings=self.findings)
         self.lines = {line.id: line for line in lines}
         outline = [line.start for line in lines]
+        self.space_outline = outline
         self.finished_floor = self._finished_floor()
         self.ceiling_z = self._ceiling()
 
@@ -180,6 +188,7 @@ class _Builder:
             )
 
         scene.boxes = list(self.boxes.values())
+        scene.surfaces = build_surfaces(self)
         scene.findings = self.findings
         return scene
 

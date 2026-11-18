@@ -1,0 +1,307 @@
+"""Turn the finishes in a space (tile on walls, floors, and recess backs) into 3D surfaces.
+
+A run of walls is unfolded into one flat strip, so tile runs on around inside corners;
+the laid-out pieces are then folded back onto each wall.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import shapely
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
+
+from home_renovations.construction.errors import Unresolved
+from home_renovations.construction.tiling import Band, Border, Piece, lay_out, polygons
+from home_renovations.findings import Severity
+from home_renovations.spec.model import Feature, Finish, Mark
+
+if TYPE_CHECKING:
+    from home_renovations.construction.geometry import Box, WallLine, _Builder
+
+# Distance from the stud face to the back of wall tile: 1/2 in board + 1/8 in thinset.
+WALL_SETTING = 15.9
+# Distance from the subfloor to the back of floor tile: 1/4 in underlayment + thinset.
+FLOOR_SETTING = 9.5
+GROUT_RECESS = 1.0  # grout sits slightly below the tile face
+DEFAULT_STRIP = 50.8  # 2 in: mosaic borders and bands without a width
+
+
+@dataclass
+class Surface:
+    """Flat faces of one material: tile of one photo, a mosaic, or the grout behind."""
+
+    name: str
+    wall: str | None  # the wall it is on, or None for the floor
+    tile: str | None  # None for grout
+    finish: str  # polished | matte | glass | grout
+    image: str | None
+    color: str | None
+    faces: list[list[tuple[float, float, float]]]
+    uvs: list[list[tuple[float, float]]]
+
+
+@dataclass(frozen=True)
+class Span:
+    line: WallLine
+    u0: float
+    u1: float
+    z0: float
+    z1: float
+    start: float  # where this wall starts in the unfolded strip
+
+    @property
+    def length(self) -> float:
+        return self.u1 - self.u0
+
+
+def build_surfaces(builder: _Builder) -> list[Surface]:
+    surfaces: list[Surface] = []
+    for finish in builder.space.finishes:
+        try:
+            surfaces += _finish(builder, finish)
+        except Unresolved as exc:
+            builder.note(
+                "not-shown",
+                Severity.NOTE,
+                f"Tile '{finish.id}' is not shown yet ({exc}).",
+                finish.id,
+            )
+    return surfaces
+
+
+def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
+    for tile_id in [finish.field.tile] if finish.field else []:
+        if tile_id not in builder.tiles:
+            raise Unresolved(f"tile '{tile_id}' is not in materials.yaml")
+    for feature in finish.features:
+        if feature.tile not in builder.tiles:
+            raise Unresolved(f"tile '{feature.tile}' is not in materials.yaml")
+
+    region = finish.region
+    if region.walls:
+        spans = _spans(builder, finish)
+        area, place = _wall_area(builder, spans)
+    elif region.floor:
+        area, place = _floor_area(builder, region.except_)
+    else:
+        area, place = _recess_area(builder, region.opening)
+
+    features = [_feature(builder, f) for f in finish.features]
+    field = (finish.field, builder.tiles[finish.field.tile]) if finish.field else None
+    pieces = lay_out(area, field, features)
+
+    grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
+    surfaces = _group(finish, pieces, place, builder)
+    surfaces += _grout(finish, area, place, grout)
+    return surfaces
+
+
+def _mark_u(builder: _Builder, mark: Mark, line: WallLine) -> float:
+    if mark.offset is None:
+        raise Unresolved("one of its edges is not known")
+    if mark.datum == "right-corner":
+        return line.length - mark.offset
+    return builder._datum_u(mark.datum, line) + mark.offset
+
+
+def _mark_z(builder: _Builder, mark: Mark) -> float:
+    if mark.offset is None:
+        raise Unresolved("one of its edges is not known")
+    if mark.datum == "ceiling":
+        return builder.ceiling_z - mark.offset
+    return builder._datum_z(mark.datum) + mark.offset
+
+
+def _spans(builder: _Builder, finish: Finish) -> list[Span]:
+    region = finish.region
+    z0 = _mark_z(builder, region.bottom)
+    z1 = _mark_z(builder, region.top)
+    spans = []
+    start = 0.0
+    for wall_span in region.walls:
+        line = builder.lines.get(wall_span.wall)
+        if line is None:
+            raise Unresolved(f"wall '{wall_span.wall}' is not known")
+        u0 = _mark_u(builder, wall_span.start, line)
+        u1 = _mark_u(builder, wall_span.end, line)
+        u0, u1 = max(min(u0, u1), 0.0), min(max(u0, u1), line.length)
+        spans.append(Span(line, u0, u1, z0, z1, start))
+        start += u1 - u0
+    return spans
+
+
+def _cutouts(builder: _Builder, span: Span) -> list[Polygon]:
+    """Openings and built-in items on the wall: tile goes around them."""
+    holes = []
+    for box_ in builder.boxes.values():
+        if box_.host != span.line.id:
+            continue
+        ctype = builder.catalog.get(box_.type or "")
+        if box_.kind != "opening" and not (box_.kind == "element" and ctype and ctype.in_wall):
+            continue
+        u = (box_.center[0] - span.line.start[0]) * span.line.direction[0] + (
+            box_.center[1] - span.line.start[1]
+        ) * span.line.direction[1]
+        half = box_.width / 2
+        x0 = span.start + (u - half - span.u0)
+        x1 = span.start + (u + half - span.u0)
+        holes.append(box(x0, box_.z, x1, box_.z + box_.height))
+    return holes
+
+
+def _wall_area(builder: _Builder, spans: list[Span]):
+    area = unary_union([box(s.start, s.z0, s.start + s.length, s.z1) for s in spans])
+    holes = [h for s in spans for h in _cutouts(builder, s)]
+    if holes:
+        area = area.difference(unary_union(holes))
+
+    def place(polygon: Polygon, depth: float):
+        """Fold a flat piece back onto the walls: one (wall, 3D polygon) per wall."""
+        out = []
+        for span in spans:
+            part = polygon.intersection(box(span.start, -1e9, span.start + span.length, 1e9))
+            for piece in polygons(part):
+                out.append((span.line.id, piece, _wall_point(span, depth)))
+        return out
+
+    return area, place
+
+
+def _wall_point(span: Span, depth: float):
+    def to_3d(x: float, y: float) -> tuple[float, float, float]:
+        px, py = span.line.point(span.u0 + (x - span.start), depth)
+        return (px, py, y)
+
+    return to_3d
+
+
+def _footprint(item: Box) -> Polygon:
+    ax, ay = item.x_axis
+    bx, by = -ay, ax
+    cx, cy = item.center
+    w, d = item.width / 2, item.depth / 2
+    return Polygon(
+        [
+            (cx - ax * w - bx * d, cy - ay * w - by * d),
+            (cx + ax * w - bx * d, cy + ay * w - by * d),
+            (cx + ax * w + bx * d, cy + ay * w + by * d),
+            (cx - ax * w + bx * d, cy - ay * w + by * d),
+        ]
+    )
+
+
+def _floor_area(builder: _Builder, except_: list[str]):
+    area = Polygon(builder.space_outline)
+    for item_id in except_:
+        item = builder.boxes.get(item_id)
+        if item is None:
+            raise Unresolved(f"'{item_id}', which the floor tile goes around, is not placed")
+        area = area.difference(_footprint(item))
+
+    def place(polygon: Polygon, depth: float):
+        return [(None, polygon, lambda x, y: (x, y, depth))]
+
+    return area, place
+
+
+def _recess_area(builder: _Builder, opening_id: str | None):
+    opening = builder.boxes.get(opening_id or "")
+    if opening is None or opening.host is None:
+        raise Unresolved(f"recess '{opening_id}' is not placed")
+    line = builder.lines[opening.host]
+    u = (opening.center[0] - line.start[0]) * line.direction[0] + (
+        opening.center[1] - line.start[1]
+    ) * line.direction[1]
+    span = Span(
+        line,
+        u - opening.width / 2,
+        u + opening.width / 2,
+        opening.z,
+        opening.z + opening.height,
+        0.0,
+    )
+    area = box(0.0, span.z0, span.length, span.z1)
+
+    def place(polygon: Polygon, depth: float):
+        return [(line.id, polygon, _wall_point(span, depth - opening.depth))]
+
+    return area, place
+
+
+def _feature(builder: _Builder, feature: Feature) -> Band | Border:
+    tile = builder.tiles[feature.tile]
+    width = feature.width or (DEFAULT_STRIP if tile.mosaic else tile.width)
+    if feature.kind == "band":
+        return Band(tile, _mark_z(builder, feature.at), width)
+    return Border(tile, feature.sides, width)
+
+
+def _depths(builder: _Builder, finish: Finish, tile_id: str | None) -> float:
+    base = WALL_SETTING if finish.region.walls or finish.region.opening else FLOOR_SETTING
+    if tile_id is None:
+        return base
+    return base + builder.tiles[tile_id].thickness
+
+
+def _faces(polygon: Polygon) -> list[Polygon]:
+    """Faces Blender can draw: the polygon itself, or triangles when it has holes."""
+    if not polygon.interiors:
+        return [polygon]
+    return [t for t in shapely.constrained_delaunay_triangles(polygon).geoms]
+
+
+def _group(finish: Finish, pieces: list[Piece], place, builder: _Builder) -> list[Surface]:
+    groups: dict[tuple, list] = defaultdict(list)
+    for piece in pieces:
+        tile = builder.tiles[piece.tile]
+        depth = _depths(builder, finish, piece.tile)
+        for wall, part, to_3d in place(piece.polygon, depth):
+            for face in _faces(part):
+                ring = list(face.exterior.coords)[:-1]
+                groups[(wall, tile.id, piece.image)].append(
+                    ([to_3d(x, y) for x, y in ring], [piece.frame.uv(x, y) for x, y in ring])
+                )
+    surfaces = []
+    for (wall, tile_id, image), faces in groups.items():
+        tile = builder.tiles[tile_id]
+        surfaces.append(
+            Surface(
+                f"Tile/{finish.id}/{wall or 'floor'}/{tile_id}-{image}",
+                wall,
+                tile_id,
+                tile.finish,
+                str(tile.images[image]),
+                None,
+                [f for f, _ in faces],
+                [u for _, u in faces],
+            )
+        )
+    return surfaces
+
+
+def _grout(finish: Finish, area, place, tile) -> list[Surface]:
+    depth = WALL_SETTING if finish.region.walls or finish.region.opening else FLOOR_SETTING
+    depth += tile.thickness - GROUT_RECESS
+    by_wall: dict[str | None, list] = defaultdict(list)
+    for polygon in polygons(area):
+        for wall, part, to_3d in place(polygon, depth):
+            for face in _faces(part):
+                ring = list(face.exterior.coords)[:-1]
+                by_wall[wall].append(([to_3d(x, y) for x, y in ring], [(0.0, 0.0)] * len(ring)))
+    return [
+        Surface(
+            f"Grout/{finish.id}/{wall or 'floor'}",
+            wall,
+            None,
+            "grout",
+            None,
+            tile.grout_color,
+            [f for f, _ in faces],
+            [u for _, u in faces],
+        )
+        for wall, faces in by_wall.items()
+    ]
