@@ -180,8 +180,70 @@ studies:
   choices that depend on each other, such as a light and the cabinet below it.
 - Two studies may not set the same value.
 
+## materials.yaml (optional): the tile inventory
+
+What each tile is, independent of where it goes. Sizes are actual, not nominal.
+
+```yaml
+grout: { width: 1/8 in, color: "#bdbab3" }   # default for every tile
+tiles:
+  calacatta-polished:
+    size: { length: 23.62 in, width: 11.81 in }
+    thickness: 9.5 mm
+    finish: polished                           # polished | matte | glass
+    images: [sources/tiles/textures/calacatta-1.jpg, ...]   # photos of single tiles
+  night-sky-subway:
+    mosaic: true                               # images show one whole sheet
+    size: { length: 11.81 in, width: 11.81 in }
+    thickness: 8 mm
+    finish: glass
+    images: [sources/tiles/textures/night-sky-subway-sheet.jpg]
+```
+
+Each tile in the model picks one of its images, so a few photos give natural variation.
+A mosaic's sheet photo repeats at its real size.
+
+## Finishes: where tile goes
+
+`finishes:` in a space file. Each finish has a region, a field, and optional features.
+
+```yaml
+finishes:
+  - id: shower-walls
+    phase: shower-tile
+    region:
+      walls:                   # in order around the room; tile runs on around corners
+        - { wall: window-wall, start: { offset: 32 in, from: right-corner } }
+        - { wall: tub-back-wall }
+      bottom: tub.top
+      top: ceiling
+    field: { tile: calacatta-polished, pattern: offset, offset: 1/3 }
+    features:
+      - band: { tile: night-sky-subway, width: 2 in, at: { offset: 48 in, from: subfloor } }
+      - border: { tile: rio-tiger-blue, sides: [top, left, right] }
+
+  - id: floor
+    region: { floor: true, except: [vanity-cabinet, tub] }
+    field: { tile: calacatta-matte, pattern: grid }
+
+  - id: niche-back
+    region: { opening: shampoo-niche }
+    field: { tile: night-sky-subway }
+```
+
+- Regions: `walls` (each with optional `start` and `end`, default the corners) between
+  `bottom` and `top`; `floor: true`, minus the footprints in `except`; or the back of a
+  recess `opening`. Openings and built-in items on the wall are cut out.
+- `field`: `pattern` is `grid` or `offset` (each row shifts by `offset` of a tile);
+  `orientation` is `horizontal` (default) or `vertical`.
+- Features are laid first, in order; the field fills the rest. `border` runs along the
+  chosen `sides` (default all); `band` is a strip starting at `at`. `width` defaults to
+  the tile's width, or 2 in for a mosaic.
+- Tile faces in one finish sit flush: thinner tile is built up to the thickest.
+
 ## Not covered yet
 
-- Wall layers (board, membrane, tile) and finish zones on walls.
-- Tile patterns.
+- Wall layers (board, membrane) as separate items, and tile in the IFC model: tile is
+  rendered, but not yet written to the IFC file.
+- Mosaic strips cut along the sheet's grout lines, and tile on the sides of recesses.
 - Rooms that share walls with other rooms.
