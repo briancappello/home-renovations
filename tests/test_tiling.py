@@ -125,3 +125,19 @@ def test_field_axis_follows_a_given_direction():
     full = next(p for p in pieces if p.full)
     _, miny, _, maxy = full.polygon.bounds
     assert maxy - miny == pytest.approx(23.62 * IN)
+
+
+def test_mosaic_rows_run_along_the_strip():
+    area = box(0, 0, 32 * IN, 80 * IN)
+    vertical = lay_out(area, None, [Band(MOSAIC, 12 * IN, 7 * IN, vertical=True)])
+    (strip,) = vertical
+    # Moving up the strip moves along the sheet's rows (u); moving across changes v.
+    u0, v0 = strip.frame.uv(14 * IN, 10 * IN)
+    u1, v1 = strip.frame.uv(14 * IN, 20 * IN)
+    assert u1 - u0 == pytest.approx(10 / 11.81) and v1 == pytest.approx(v0)
+
+    side = lay_out(area, None, [Border(MOSAIC, ("left",), 2 * IN)])
+    assert all(abs(p.frame.axis[0]) < 1e-9 for p in side)  # the left edge runs up
+
+    flat = lay_out(area, None, [Band(MOSAIC, 40 * IN, 2 * IN)])
+    assert flat[0].frame.axis == (1.0, 0.0)

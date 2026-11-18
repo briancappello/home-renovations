@@ -120,9 +120,12 @@ def _image(tile: Tile, *key: object) -> int:
     return zlib.crc32(repr((tile.id, *key)).encode()) % len(tile.images)
 
 
-def _sheet(area: BaseGeometry, tile: Tile, role: str) -> list[Piece]:
-    """Mosaic: one piece per area, with the sheet photo repeated at its real size."""
-    frame = Frame((0.0, 0.0), (1.0, 0.0), tile.length, tile.width)
+def _sheet(
+    area: BaseGeometry, tile: Tile, role: str, axis: tuple[float, float] = (1.0, 0.0)
+) -> list[Piece]:
+    """Mosaic: one piece per area, with the sheet photo repeated at its real size. The
+    sheet's rows run along `axis`, so a strip cut from it runs along the strip."""
+    frame = Frame((0.0, 0.0), axis, tile.length, tile.width)
     return [Piece(p, tile.id, 0, frame, False, role) for p in polygons(area)]
 
 
@@ -197,7 +200,7 @@ def _band(area: BaseGeometry, band: Band) -> list[Piece]:
     else:
         strip = box(minx - 1, band.start, maxx + 1, end).intersection(area)
     if band.tile.mosaic:
-        return _sheet(strip, band.tile, "band")
+        return _sheet(strip, band.tile, "band", (0.0, 1.0) if band.vertical else (1.0, 0.0))
     if band.vertical:
         # Tiles run up the strip; rows build toward the left of the axis, so start right.
         return _rows(strip, band.tile, (0.0, 1.0), 0.0, "band", origin=(end, miny), max_rows=1)
@@ -248,7 +251,7 @@ def _border(area: BaseGeometry, border: Border) -> list[Piece]:
             if strip.is_empty:
                 continue
             if tile.mosaic:
-                placed = _sheet(strip, tile, "border")
+                placed = _sheet(strip, tile, "border", axis)
             else:
                 placed = _rows(strip, tile, axis, 0.0, "border", origin=(x0, y0), max_rows=1)
             pieces += placed
