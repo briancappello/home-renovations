@@ -1,0 +1,33 @@
+[project]
+name = "home-renovations"
+version = "0.1.0"
+description = "Turn plain-language room specs into BIM models, contractor drawings, and renders with Blender + Bonsai."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "ifcopenshell==0.9.0.post1",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+homereno = "home_renovations.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/home_renovations"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
