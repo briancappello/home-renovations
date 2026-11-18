@@ -70,3 +70,21 @@ def test_plan_job(tmp_path):
     # The plan view fits the whole room: 90 x 83.75 in, in a 16:10 picture.
     scale = views["plan"]["ortho_scale"] / render.M
     assert scale >= 83.75 * 25.4 * 1.6
+
+
+def test_open_in_blender_launches_detached(monkeypatch):
+    calls = []
+
+    class FakeProcess:
+        pid = 4242
+
+    def fake_popen(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return FakeProcess()
+
+    monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/blender")
+    assert render.open_in_blender(Path("/x/model.ifc"), popen=fake_popen) == 4242
+    cmd, kwargs = calls[0]
+    assert cmd[0] == "/usr/bin/blender" and "--background" not in cmd
+    assert cmd[-1] == "/x/model.ifc" and cmd[2].endswith("open.py")
+    assert kwargs["start_new_session"] is True

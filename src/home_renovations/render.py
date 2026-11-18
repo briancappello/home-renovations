@@ -158,6 +158,21 @@ def _farthest_corner(scene: Scene, target: Vec) -> Vec:
     return best[1] if best else target
 
 
+def open_in_blender(ifc: Path, popen=subprocess.Popen) -> int:
+    """Open the model in Blender's interactive window. Returns the process id."""
+    blender = shutil.which("blender")
+    if blender is None:
+        raise RuntimeError("Blender is not installed. Run `homereno doctor`.")
+    script = resources.files("home_renovations.blender").joinpath("open.py")
+    process = popen(
+        [blender, "--python", str(script), "--", str(ifc)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return process.pid
+
+
 def run_blender(job: dict, job_path: Path) -> subprocess.CompletedProcess[str]:
     blender = shutil.which("blender")
     if blender is None:

@@ -142,6 +142,32 @@ def _cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+NAVIGATION_HELP = """\
+Blender is opening the model (it takes a few seconds). The ceiling is hidden.
+
+  Orbit:          middle mouse drag (no middle button: Edit > Preferences > Input >
+                  Emulate 3 Button Mouse, then Alt + left drag)
+  Pan / zoom:     Shift + middle mouse drag / scroll wheel
+  Walk around:    Shift + ` (backtick), then W A S D to move, mouse to look,
+                  E / Q for up / down, left click to stop
+  Views:          numpad 7 top, 1 front, 3 side, 0 back to normal
+  Inspect:        click an object; its IFC data is in the panel on the right (N key)
+  Hide / unhide:  H hides the selected object, Alt + H shows everything again
+"""
+
+
+def _cmd_open(args: argparse.Namespace) -> int:
+    _, model, findings = _build(Path(args.renovation))
+    if model is None:
+        print("The model could not be built, so there is nothing to open.")
+        _print_findings(findings, False)
+        return 1
+    pid = render.open_in_blender(model)
+    print(f"Opened {model} in Blender (process {pid}).\n")
+    print(NAVIGATION_HELP)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="homereno", description=__doc__)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -166,6 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--samples", type=int, default=128, help="render quality")
     p_render.add_argument("--json", action="store_true", help="machine-readable output")
     p_render.set_defaults(func=_cmd_render)
+
+    p_open = sub.add_parser("open", help="build the model and open it in Blender to explore")
+    p_open.add_argument("renovation", help="path to the renovation folder")
+    p_open.set_defaults(func=_cmd_open)
 
     return parser
 
