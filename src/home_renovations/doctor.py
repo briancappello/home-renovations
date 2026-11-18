@@ -16,10 +16,12 @@ from pathlib import Path
 MIN_BLENDER = (5, 1)
 
 BONSAI_PROBE = (
-    "import bpy; "
-    "keys = bpy.context.preferences.addons.keys(); "
-    "print('BONSAI_ENABLED' if any(k == 'bonsai' or k.endswith('.bonsai') for k in keys) "
-    "else 'BONSAI_MISSING')"
+    "import sys, bpy; "
+    "is_bonsai = lambda k: k == 'bonsai' or k.endswith('.bonsai'); "
+    "enabled = any(is_bonsai(k) for k in bpy.context.preferences.addons.keys()); "
+    "loaded = any(is_bonsai(k) for k in sys.modules) and hasattr(bpy.ops.bim, 'create_project'); "
+    "print('BONSAI_LOADED' if enabled and loaded else "
+    "'BONSAI_BROKEN' if enabled else 'BONSAI_MISSING')"
 )
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
@@ -130,8 +132,18 @@ def _blender_checks(blender: Path, run: Runner) -> list[Check]:
     checks.append(Check("blender-official-build", True, "Blender is an official build."))
 
     probe = run([str(blender), "--background", "--python-expr", BONSAI_PROBE])
-    if "BONSAI_ENABLED" in probe.stdout:
-        checks.append(Check("bonsai-enabled", True, "The Bonsai add-on is installed and enabled."))
+    if "BONSAI_LOADED" in probe.stdout:
+        checks.append(Check("bonsai-enabled", True, "The Bonsai add-on is installed and working."))
+    elif "BONSAI_BROKEN" in probe.stdout:
+        checks.append(
+            Check(
+                "bonsai-enabled",
+                False,
+                "The Bonsai add-on is enabled, but it failed to load inside Blender.",
+                "Open Blender and check Edit > Preferences > Add-ons > Bonsai for an error "
+                "message, or reinstall Bonsai.",
+            )
+        )
     else:
         checks.append(
             Check(

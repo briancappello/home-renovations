@@ -37,7 +37,7 @@ def test_distro_blender_is_flagged(tmp_path: Path):
     exe.touch()
     checks = _by_id(
         doctor.run_checks(
-            run=_fake_runner("Blender 5.3.0", "BONSAI_ENABLED"),
+            run=_fake_runner("Blender 5.3.0", "BONSAI_LOADED"),
             which=lambda name: str(exe) if name == "blender" else None,
         )
     )
@@ -52,7 +52,7 @@ def test_official_blender_with_bonsai_passes(tmp_path: Path):
     (tmp_path / "5.3" / "python").mkdir(parents=True)
     checks = _by_id(
         doctor.run_checks(
-            run=_fake_runner("Blender 5.3.0", "BONSAI_ENABLED"),
+            run=_fake_runner("Blender 5.3.0", "BONSAI_LOADED"),
             which=lambda name: str(exe),
         )
     )
@@ -81,3 +81,17 @@ def test_old_blender_is_rejected(tmp_path: Path):
         doctor.run_checks(run=_fake_runner("Blender 4.2.0", ""), which=lambda name: str(exe))
     )
     assert not checks["blender-version"].ok
+
+
+def test_enabled_but_unloadable_bonsai_is_reported(tmp_path: Path):
+    exe = tmp_path / "blender"
+    exe.touch()
+    (tmp_path / "5.3" / "python").mkdir(parents=True)
+    checks = _by_id(
+        doctor.run_checks(
+            run=_fake_runner("Blender 5.3.0", "BONSAI_BROKEN"),
+            which=lambda name: str(exe),
+        )
+    )
+    assert not checks["bonsai-enabled"].ok
+    assert "failed to load" in checks["bonsai-enabled"].summary
