@@ -135,11 +135,15 @@ def overview_views(scene: Scene, out_dir: Path) -> list[dict]:
     return views
 
 
-def focus_view(scene: Scene, boxes: list[Box], output: Path, cell_height: int = 900) -> dict:
-    """Look square-on at the wall the boxes are on, zoomed to fit all of them.
+IN_FRONT = 610.0  # mm: items whose back is within 2 ft of a wall belong in its elevation
+
+
+def elevation_view(scene: Scene, boxes: list[Box], output: Path, cell_height: int = 900) -> dict:
+    """A flat, straight-on view of the wall the boxes are on, zoomed to fit all of them.
 
     The boxes may come from several versions of the model (one per option), so every
-    version is seen through the same camera. Raises ValueError with a plain-language
+    version is seen through the same camera. The view keeps a `wall` key; pass it to
+    `wall_objects` to get what should be shown. Raises ValueError with a plain-language
     message when the boxes cannot be framed.
     """
     hosts = [b.host for b in boxes if b.host]
@@ -150,52 +154,69 @@ def focus_view(scene: Scene, boxes: list[Box], output: Path, cell_height: int = 
 
     us, zs = [], []
     for box in boxes:
-        u = (box.center[0] - line.start[0]) * line.direction[0] + (
-            box.center[1] - line.start[1]
-        ) * line.direction[1]
+        u = _along_wall(line, box.center)
         half = box.half_extent(line.direction)
         us += [u - half, u + half]
         zs += [box.z, box.z + box.height]
     u0, u1, z0, z1 = min(us), max(us), min(zs), max(zs)
-    fit_w = (u1 - u0) * 1.3 + 150.0
-    fit_h = (z1 - z0) * 1.2 + 150.0
+    pad_u = (u1 - u0) * 0.15 + 75.0
+    pad_z = (z1 - z0) * 0.10 + 75.0
+    # An elevation stops at the wall's corners, the floor, and the ceiling.
+    u0, u1 = max(u0 - pad_u, 0.0), min(u1 + pad_u, line.length)
+    z0, z1 = max(z0 - pad_z, 0.0), min(z1 + pad_z, scene.ceiling_z)
+    fit_w, fit_h = u1 - u0, z1 - z0
     u_mid, z_mid = (u0 + u1) / 2, (z0 + z1) / 2
 
-    target = line.point(u_mid)
-    distance = _room_depth(scene, target, line.inward) - 100.0
-    camera = line.point(u_mid, distance)
-
     width = int(min(max(cell_height * fit_w / fit_h, cell_height * 0.5), cell_height * 1.6))
-    # Blender fits the 36 mm sensor to the longer side of the picture.
+    # Blender fits the orthographic scale to the longer side of the picture.
     if width >= cell_height:
-        lens = 36.0 * distance / max(fit_w, fit_h * width / cell_height)
+        scale = max(fit_w, fit_h * width / cell_height)
     else:
-        lens = 36.0 * distance / max(fit_h, fit_w * cell_height / width)
+        scale = max(fit_h, fit_w * cell_height / width)
+    target = line.point(u_mid)
+    camera = line.point(u_mid, 5000.0)
     return {
         "name": output.stem,
+        "wall": wall_id,
         "location": _m((camera[0], camera[1], z_mid)),
         "look_at": _m((target[0], target[1], z_mid)),
-        "lens": lens,
+        "lens": 50,
+        "ortho_scale": scale * M,
         "resolution": [width, cell_height],
         "hide": [],
         "output": str(output),
     }
 
 
-def _room_depth(scene: Scene, origin: Vec, direction: Vec) -> float:
-    """Distance from a point on one wall, straight across the room, to the next wall."""
-    best = math.inf
-    for wall in scene.walls:
-        d = wall.direction
-        denom = direction[0] * d[1] - direction[1] * d[0]
-        if abs(denom) < 1e-9:
+def wall_objects(scene: Scene, wall_id: str) -> list[str]:
+    """Names of the objects that belong in an elevation of one wall: the wall, what is
+    mounted on it, what stands against it, and the floor and ceiling as reference lines."""
+    line = next(w for w in scene.walls if w.id == wall_id)
+    names = [object_name(s.ifc.ifc_class, s.id) for s in scene.slabs]
+    for box in scene.boxes:
+        if box.kind == "opening":
             continue
-        wx, wy = wall.start[0] - origin[0], wall.start[1] - origin[1]
-        t = (wx * d[1] - wy * d[0]) / denom
-        s = (wx * direction[1] - wy * direction[0]) / denom
-        if t > 1.0 and -1.0 <= s <= wall.length + 1.0:
-            best = min(best, t)
-    return best if best < math.inf else 2000.0
+        if box.id == wall_id or box.host == wall_id or _against(line, box):
+            names.append(object_name(box.ifc.ifc_class, box.id))
+    return names
+
+
+def _along_wall(line, point: Vec) -> float:
+    return (point[0] - line.start[0]) * line.direction[0] + (
+        point[1] - line.start[1]
+    ) * line.direction[1]
+
+
+def _against(line, box: Box) -> bool:
+    """A free-standing item in front of the wall, such as a vanity, sink, or toilet."""
+    if box.kind != "element" or box.host is not None:
+        return False
+    n = line.inward
+    out = (box.center[0] - line.start[0]) * n[0] + (box.center[1] - line.start[1]) * n[1]
+    near = out - box.half_extent(n)
+    u = _along_wall(line, box.center)
+    half = box.half_extent(line.direction)
+    return -1.0 <= near <= IN_FRONT and u + half > 0 and u - half < line.length
 
 
 def _m(point) -> list[float]:

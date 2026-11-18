@@ -50,9 +50,14 @@ def render_run(job, run) -> None:
 
     for view in run["views"]:
         hidden = set(view.get("hide", []))
+        only = set(view["show_only"]) if "show_only" in view else None
         for obj in bpy.data.objects:
             if obj.type == "MESH":
-                obj.hide_render = obj.name in hidden or obj.name.startswith("IfcOpeningElement")
+                obj.hide_render = (
+                    obj.name in hidden
+                    or obj.name.startswith("IfcOpeningElement")
+                    or (only is not None and obj.name not in only)
+                )
         width, height = view.get("resolution", job["resolution"])
         scene.render.resolution_x, scene.render.resolution_y = width, height
         scene.camera = make_camera(scene, view)

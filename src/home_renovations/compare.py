@@ -94,8 +94,14 @@ def plan_compare(path: Path, study_ids: list[str], samples: int = 96) -> Plan:
     boxes: list[Box] = [b for c in drawable for b in c.scene.boxes if b.id in frame]
     runs = []
     try:
+        base = render.elevation_view(drawable[0].scene, boxes, drawable[0].image)
         for cell in drawable:
-            view = render.focus_view(drawable[0].scene, boxes, cell.image)
+            view = dict(
+                base,
+                name=cell.image.stem,
+                output=str(cell.image),
+                show_only=render.wall_objects(cell.scene, base["wall"]),
+            )
             runs.append(render.plan_run(cell.scene, cell.ifc, [view]))
     except ValueError as exc:
         for cell in drawable:

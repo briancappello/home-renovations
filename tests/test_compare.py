@@ -107,3 +107,46 @@ def test_grid_layout(room):
     cell_w, cell_h = compare._cell_size(plan)
     # Rows: the two light options. Columns: the three mirror options.
     assert grid.size == (260 + 3 * cell_w, 110 + 2 * cell_h)
+
+
+def test_elevation_shows_only_the_wall_being_designed(room):
+    plan = compare.plan_compare(room, ["light-height", "mirror-height"])
+    views = [run["views"][0] for run in plan.job["runs"]]
+    assert all("ortho_scale" in v for v in views)
+    assert len({v["ortho_scale"] for v in views}) == 1
+    shown = set(views[0]["show_only"])
+    assert {"IfcWall/top", "IfcFurniture/cabinet", "IfcLightFixture/light"} <= shown
+    assert {"IfcWall/bottom", "IfcWall/left", "IfcWall/right"}.isdisjoint(shown)
+
+
+def test_elevation_includes_items_standing_in_front_and_stops_at_corners(room):
+    space = (
+        (room / "spaces" / "room.yaml").read_text()
+        + """
+  - id: sink
+    type: vessel-sink
+    phase: trim-out
+    back_to: top
+    plan:
+      - {offset: 3, from: top, to: near-edge}
+      - {offset: 27, from: left, to: center}
+    up: {offset: 0, from: cabinet.top, to: bottom}
+  - id: far-thing
+    type: toilet
+    phase: trim-out
+    back_to: bottom
+    plan:
+      - {offset: 0, from: bottom, to: near-edge}
+      - {offset: 60, from: left, to: center}
+"""
+    )
+    (room / "spaces" / "room.yaml").write_text(space)
+    plan = compare.plan_compare(room, ["light-height", "mirror-height"])
+    view = plan.job["runs"][0]["views"][0]
+    shown = set(view["show_only"])
+    assert "IfcSanitaryTerminal/sink" in shown
+    assert "IfcSanitaryTerminal/far-thing" not in shown
+    # The cabinet starts at the left corner (x = 0), so the view must not reach past it.
+    width, height = view["resolution"]
+    half_width = view["ortho_scale"] / 2 * width / max(width, height)
+    assert view["look_at"][0] - half_width >= -0.001
