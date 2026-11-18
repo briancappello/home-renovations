@@ -104,3 +104,24 @@ def test_mosaic_band():
     u_end = strip[0].frame.uv(60 * IN, 48 * IN)[0]
     assert u_end == pytest.approx(60 / 11.81)
     gaps_respected(pieces)
+
+
+def test_vertical_band_of_planks_runs_up_the_wall():
+    area = box(0, 0, 32 * IN, 81 * IN)
+    band = Band(PLANK, 12.065 * IN, PLANK.width, vertical=True)
+    pieces = lay_out(area, (Layout("calacatta", orientation="vertical"), CALACATTA), [band])
+    planks = [p for p in pieces if p.role == "band"]
+    assert len(planks) == 2  # 81 in of wall: one whole 47.24 in plank and a cut one
+    for p in planks:
+        minx, _, maxx, _ = p.polygon.bounds
+        assert minx == pytest.approx(12.065 * IN) and maxx == pytest.approx(19.935 * IN)
+    assert sum(p.full for p in planks) == 1
+    gaps_respected(pieces)
+
+
+def test_field_axis_follows_a_given_direction():
+    area = box(0, 0, 60 * IN, 60 * IN)
+    pieces = lay_out(area, (Layout("calacatta", "grid"), CALACATTA), [], field_axis=(0.0, 1.0))
+    full = next(p for p in pieces if p.full)
+    _, miny, _, maxy = full.polygon.bounds
+    assert maxy - miny == pytest.approx(23.62 * IN)

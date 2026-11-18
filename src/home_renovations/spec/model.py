@@ -164,6 +164,7 @@ class Layout:
     pattern: str = "offset"
     offset: float = 0.5
     orientation: str = "horizontal"
+    along: str | None = None  # a wall: tile length runs parallel to it (for floors)
 
 
 @dataclass(frozen=True)
@@ -172,7 +173,9 @@ class Feature:
     tile: str
     sides: tuple[str, ...] = SIDES
     width: float | None = None
-    at: Mark | None = None
+    at: Mark | None = None  # horizontal band: its bottom edge
+    wall: str | None = None  # vertical band: the wall it is on...
+    center: Mark | None = None  # ...and where its center is along that wall
 
 
 @dataclass

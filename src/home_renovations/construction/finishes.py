@@ -82,6 +82,7 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
             raise Unresolved(f"tile '{feature.tile}' is not in materials.yaml")
 
     region = finish.region
+    spans: list[Span] = []
     if region.walls:
         spans = _spans(builder, finish)
         area, place = _wall_area(builder, spans)
@@ -90,9 +91,17 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
     else:
         area, place = _recess_area(builder, region.opening)
 
-    features = [_feature(builder, f) for f in finish.features]
+    features = [_feature(builder, f, spans) for f in finish.features]
     field = (finish.field, builder.tiles[finish.field.tile]) if finish.field else None
-    pieces = lay_out(area, field, features)
+    axis = None
+    if finish.field and finish.field.along:
+        line = builder.lines.get(finish.field.along)
+        if line is None:
+            raise Unresolved(
+                f"wall '{finish.field.along}', which the tile runs along, is not known"
+            )
+        axis = line.direction
+    pieces = lay_out(area, field, features, field_axis=axis)
 
     grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
     surfaces = _group(finish, pieces, place, builder)
@@ -232,9 +241,17 @@ def _recess_area(builder: _Builder, opening_id: str | None):
     return area, place
 
 
-def _feature(builder: _Builder, feature: Feature) -> Band | Border:
+def _feature(builder: _Builder, feature: Feature, spans: list[Span]) -> Band | Border:
     tile = builder.tiles[feature.tile]
     width = feature.width or (DEFAULT_STRIP if tile.mosaic else tile.width)
+    if feature.kind == "band" and feature.wall is not None:
+        span = next((s for s in spans if s.line.id == feature.wall), None)
+        if span is None:
+            raise Unresolved(
+                f"its band is on wall '{feature.wall}', which this tile does not cover"
+            )
+        center = _mark_u(builder, feature.center, span.line)
+        return Band(tile, span.start + (center - span.u0) - width / 2, width, vertical=True)
     if feature.kind == "band":
         return Band(tile, _mark_z(builder, feature.at), width)
     return Border(tile, feature.sides, width)

@@ -150,3 +150,19 @@ def test_elevation_includes_items_standing_in_front_and_stops_at_corners(room):
     width, height = view["resolution"]
     half_width = view["ortho_scale"] / 2 * width / max(width, height)
     assert view["look_at"][0] - half_width >= -0.001
+
+
+def test_study_can_choose_the_wall(room):
+    studies = (
+        (room / "studies.yaml")
+        .read_text()
+        .replace(
+            "    frame: [cabinet, light, mirror]",
+            "    frame: [cabinet, light, mirror]\n    wall: left",
+        )
+    )
+    (room / "studies.yaml").write_text(studies)
+    plan = compare.plan_compare(room, ["mirror-height"])
+    view = plan.job["runs"][0]["views"][0]
+    assert view["wall"] == "left"
+    assert "IfcWall/left" in view["show_only"]

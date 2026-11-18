@@ -95,7 +95,10 @@ def plan_compare(path: Path, study_ids: list[str], samples: int = 96) -> Plan:
     surfaces = [s for c in drawable for s in c.scene.surfaces if s.name.split("/")[1] in frame]
     runs = []
     try:
-        base = render.elevation_view(drawable[0].scene, boxes, drawable[0].image, surfaces=surfaces)
+        wall = next((s.wall for s in plan.studies if s.wall), None)
+        base = render.elevation_view(
+            drawable[0].scene, boxes, drawable[0].image, surfaces=surfaces, wall=wall
+        )
         for cell in drawable:
             view = dict(
                 base,

@@ -10,6 +10,7 @@
           low:  { vanity-light.up: { offset: 18 in, from: ceiling, to: top } }
         chosen: high          # optional; applied in normal builds
         frame: [vanity-light, medicine-cabinet, sink]   # optional; what compare shows
+        wall: vanity-wall     # optional; the wall compare looks at
 
 An option sets any number of values. Each key is `<item-id>.<setting>[.<sub-setting>]`,
 and each value is written exactly as it would be in the space file.
@@ -25,7 +26,7 @@ from typing import Any
 from home_renovations.findings import Finding, Severity
 from home_renovations.spec.yamlfile import read_yaml
 
-STUDY_KEYS = {"question", "options", "chosen", "frame"}
+STUDY_KEYS = {"question", "options", "chosen", "frame", "wall"}
 ITEM_LISTS = ("walls", "openings", "elements", "finishes")
 
 
@@ -36,6 +37,7 @@ class Study:
     options: dict[str, dict[str, Any]]
     chosen: str | None
     frame: list[str] = field(default_factory=list)
+    wall: str | None = None  # the wall `compare` shows; by default the one most items are on
 
     @property
     def items(self) -> list[str]:
@@ -98,6 +100,7 @@ def load_studies(root: Path) -> tuple[list[Study], list[Finding]]:
             {str(k): dict(v) for k, v in options.items()},
             None if chosen is None else str(chosen),
             [str(f) for f in data.get("frame") or []],
+            None if data.get("wall") is None else str(data["wall"]),
         )
         if study.chosen is None:
             findings.append(

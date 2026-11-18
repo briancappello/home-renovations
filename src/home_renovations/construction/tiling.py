@@ -51,9 +51,12 @@ class Piece:
 
 @dataclass(frozen=True)
 class Band:
+    """A strip across the area (from `start` up), or up it (from `start` to the right)."""
+
     tile: Tile
-    y: float
-    height: float
+    start: float
+    width: float
+    vertical: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,8 +77,12 @@ def polygons(geometry: BaseGeometry) -> list[Polygon]:
 
 
 def lay_out(
-    area: BaseGeometry, field: tuple[Layout, Tile] | None, features: list[Band | Border]
+    area: BaseGeometry,
+    field: tuple[Layout, Tile] | None,
+    features: list[Band | Border],
+    field_axis: tuple[float, float] | None = None,
 ) -> list[Piece]:
+    """`field_axis` overrides the field's orientation: the direction its length runs."""
     pieces: list[Piece] = []
     remaining = area
     for feature in features:
@@ -90,7 +97,7 @@ def lay_out(
             remaining = remaining.difference(taken)
     if field is not None:
         layout, tile = field
-        pieces += _field(remaining, layout, tile)
+        pieces += _field(remaining, layout, tile, field_axis)
     return pieces
 
 
@@ -158,20 +165,30 @@ def _turn(point: tuple[float, float], sin: float, cos: float) -> tuple[float, fl
     return (x * cos - y * sin, x * sin + y * cos)
 
 
-def _field(area: BaseGeometry, layout: Layout, tile: Tile) -> list[Piece]:
+def _field(
+    area: BaseGeometry, layout: Layout, tile: Tile, axis: tuple[float, float] | None
+) -> list[Piece]:
     if tile.mosaic:
         return _sheet(area, tile, "field")
-    axis = (1.0, 0.0) if layout.orientation == "horizontal" else (0.0, 1.0)
+    if axis is None:
+        axis = (1.0, 0.0) if layout.orientation == "horizontal" else (0.0, 1.0)
     offset = layout.offset if layout.pattern == "offset" else 0.0
     return _rows(area, tile, axis, offset, "field")
 
 
 def _band(area: BaseGeometry, band: Band) -> list[Piece]:
-    minx, _, maxx, _ = area.bounds
-    strip = box(minx - 1, band.y, maxx + 1, band.y + band.height).intersection(area)
+    minx, miny, maxx, maxy = area.bounds
+    end = band.start + band.width
+    if band.vertical:
+        strip = box(band.start, miny - 1, end, maxy + 1).intersection(area)
+    else:
+        strip = box(minx - 1, band.start, maxx + 1, end).intersection(area)
     if band.tile.mosaic:
         return _sheet(strip, band.tile, "band")
-    return _rows(strip, band.tile, (1.0, 0.0), 0.0, "band", origin=(minx, band.y), max_rows=1)
+    if band.vertical:
+        # Tiles run up the strip; rows build toward the left of the axis, so start right.
+        return _rows(strip, band.tile, (0.0, 1.0), 0.0, "band", origin=(end, miny), max_rows=1)
+    return _rows(strip, band.tile, (1.0, 0.0), 0.0, "band", origin=(minx, band.start), max_rows=1)
 
 
 def _side(normal: tuple[float, float]) -> str | None:

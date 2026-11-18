@@ -476,9 +476,9 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
 FINISH_KEYS = {"id", "phase", "region", "field", "features"}
 REGION_KEYS = {"walls", "bottom", "top", "floor", "except", "opening"}
 SPAN_KEYS = {"wall", "start", "end"}
-LAYOUT_KEYS = {"tile", "pattern", "offset", "orientation"}
+LAYOUT_KEYS = {"tile", "pattern", "offset", "orientation", "along"}
 BORDER_KEYS = {"tile", "sides", "width"}
-BAND_KEYS = {"tile", "width", "at"}
+BAND_KEYS = {"tile", "width", "at", "wall", "center"}
 
 
 def _mark(r: Reader, value: Any, where: str, describe: str, subject: str) -> Mark | None:
@@ -527,7 +527,8 @@ def _layout(r: Reader, raw: Any, where: str, subject: str) -> Layout | None:
             f"Orientation must be one of: {', '.join(ORIENTATIONS)}.",
             subject,
         )
-    return Layout(tile, pattern, float(offset), orientation)
+    along = data.get("along")
+    return Layout(tile, pattern, float(offset), orientation, None if along is None else str(along))
 
 
 def _feature(r: Reader, raw: Any, where: str, subject: str) -> Feature | None:
@@ -556,14 +557,21 @@ def _feature(r: Reader, raw: Any, where: str, subject: str) -> Feature | None:
         tile = r.text(data, "tile", here)
         width = r.length(data, "width", here, "the height of the band", subject, required=False)
         at = _mark(r, data.get("at"), f"{here} › at", "where the band starts", subject)
-        if at is None:
+        wall = data.get("wall")
+        center = _mark(
+            r, data.get("center"), f"{here} › center", "where the band is centered", subject
+        )
+        if (at is None) == (wall is None or center is None):
             r.error(
                 "missing-value",
-                f"{here} › at",
-                "Say where the band is, like {offset: 48 in, from: subfloor}.",
+                here,
+                "A band runs across, with 'at' (like {offset: 48 in, from: subfloor}), or up "
+                "a wall, with 'wall' and 'center' (like {offset: 16 in, from: left-corner}).",
                 subject,
             )
-        return Feature("band", tile, (), width, at) if tile else None
+        if tile is None:
+            return None
+        return Feature("band", tile, (), width, at, None if wall is None else str(wall), center)
     r.error("bad-feature", where, f"'{kind}' is not a feature. Use: border, band.", subject)
     return None
 

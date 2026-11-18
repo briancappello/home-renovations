@@ -94,6 +94,10 @@ finishes:
 
 @pytest.fixture
 def scene(tmp_path):
+    return make_scene(tmp_path, SPACE)
+
+
+def make_scene(tmp_path, space):
     (tmp_path / "spaces").mkdir()
     (tmp_path / "t").mkdir()
     for name in "ab":
@@ -107,7 +111,7 @@ def scene(tmp_path):
     """)
     )
     (tmp_path / "materials.yaml").write_text(MATERIALS)
-    (tmp_path / "spaces" / "room.yaml").write_text(SPACE)
+    (tmp_path / "spaces" / "room.yaml").write_text(space)
     renovation, findings = load_renovation(tmp_path)
     assert not [f for f in findings if f.severity.value == "error"], findings
     (result,) = build_scenes(renovation, load_catalog())
@@ -188,3 +192,28 @@ def test_thinner_tile_sits_flush_and_grout_stays_behind_every_face(scene):
             grout_depth = {round(z, 3) for s in grout for f in s.faces for _, _, z in f}
             assert len(depth) == 1
             assert max(grout_depth) < min(depth)
+
+
+def test_vertical_center_strip_and_floor_along_a_wall(tmp_path):
+    space = (
+        SPACE.replace(
+            """      - band: { tile: mosaic, at: { offset: 48 in, from: subfloor } }""",
+            """      - band: { tile: plank, wall: right, center: { offset: 15, from: right-corner } }""",
+        )
+        .replace(
+            "    field: { tile: marble, pattern: grid }",
+            "    field: { tile: marble, pattern: grid, along: right }",
+        )
+        .replace("      - border: { tile: plank }\n", "")
+    )
+    scene = make_scene(tmp_path, space)
+    planks = [s for s in by_name(scene, "Tile/shower/") if s.tile == "plank"]
+    assert planks and {s.wall for s in planks} == {"right"}
+    # The right wall runs from y = 60 down to y = 0; 15 in from its right corner is y = 15.
+    ys = [y for s in planks for f in s.faces for _, y, _ in f]
+    assert min(ys) == pytest.approx((15 - 7.87 / 2) * IN)
+    assert max(ys) == pytest.approx((15 + 7.87 / 2) * IN)
+    # Floor tile now runs parallel to the right wall: whole tiles are 23.62 in along y.
+    floor_faces = [f for s in by_name(scene, "Tile/floor/") for f in s.faces]
+    spans_y = [max(p[1] for p in f) - min(p[1] for p in f) for f in floor_faces]
+    assert max(spans_y) == pytest.approx(23.62 * IN)

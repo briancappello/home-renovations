@@ -162,6 +162,7 @@ def elevation_view(
     output: Path,
     cell_height: int = 900,
     surfaces: list[Surface] | None = None,
+    wall: str | None = None,
 ) -> dict:
     """A flat, straight-on view of the wall the boxes are on, zoomed to fit all of them.
 
@@ -172,10 +173,11 @@ def elevation_view(
     """
     surfaces = surfaces or []
     hosts = [b.host for b in boxes if b.host] + [s.wall for s in surfaces if s.wall]
-    if not hosts:
+    if not hosts and wall is None:
         raise ValueError("None of the items to show is placed on a wall yet.")
-    wall_id = max(set(hosts), key=hosts.count)
+    wall_id = wall or max(set(hosts), key=hosts.count)
     line = next(w for w in scene.walls if w.id == wall_id)
+    boxes = [b for b in boxes if b.host in (None, wall_id)]
 
     us, zs = [], []
     for box in boxes:
@@ -189,6 +191,8 @@ def elevation_view(
         for face in surface.faces:
             us += [_along_wall(line, (x, y)) for x, y, _ in face]
             zs += [z for _, _, z in face]
+    if not us:
+        raise ValueError(f"None of the items to show is on wall '{wall_id}'.")
     u0, u1, z0, z1 = min(us), max(us), min(zs), max(zs)
     pad_u = (u1 - u0) * 0.15 + 75.0
     pad_z = (z1 - z0) * 0.10 + 75.0
