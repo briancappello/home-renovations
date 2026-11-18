@@ -419,7 +419,9 @@ class _Builder:
             return self._between(pos, self._datum_z(pos.start), self._datum_z(pos.end), height)
         if pos.offset is None:
             raise Unresolved("its height is not known")
-        point = self._datum_z(pos.from_) + pos.offset
+        # Distances from the ceiling are measured downward.
+        sign = -1.0 if pos.from_ == "ceiling" else 1.0
+        point = self._datum_z(pos.from_) + sign * pos.offset
         return {"bottom": point, "center": point - height / 2, "top": point - height}[pos.to]
 
     def _opening(self, opening: Opening) -> Box:

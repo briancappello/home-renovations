@@ -229,7 +229,7 @@ elements:
     type: vanity-light
     phase: trim-out
     along: {offset: 0, from: cabinet.center, to: center}
-    up: {offset: 86, from: subfloor, to: top}
+    up: {offset: 10, from: ceiling, to: top}
   - id: mirror
     type: recessed-medicine-cabinet
     phase: trim-out
@@ -258,3 +258,7 @@ def test_between_that_does_not_fit(tmp_path):
     note = next(f for f in scene.findings if f.subject == "mirror")
     assert "does not fit between 'cabinet.top' and 'light.bottom'" in note.summary
 
+
+def test_distances_from_the_ceiling_go_down(tmp_path):
+    light = boxes(scene_for(tmp_path, BETWEEN.replace("AT", "0.5")))["light"]
+    assert light.z + light.height == pytest.approx((96 - 10) * IN)

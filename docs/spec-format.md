@@ -45,6 +45,9 @@ up:    { offset: 42 in, from: subfloor,    to: bottom }  # height
 | `up` | `subfloor`, `finished-floor`, `ceiling`, or another item's edge | `bottom`, `center`, `top` |
 | `plan` | a wall id (distance straight out from that wall's studs) | `near-edge`, `center`, `far-edge` |
 
+Distances from `right-corner` are measured to the left, and distances from `ceiling` are
+measured down. All other distances go right or up.
+
 Another item's edge is written `<id>.<edge>`, for example `tub.top` or
 `countertop.top`. Edges are `left-edge`, `center`, `right-edge`, `bottom`, `top`.
 
