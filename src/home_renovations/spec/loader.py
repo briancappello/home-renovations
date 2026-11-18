@@ -13,9 +13,13 @@ from typing import Any
 import yaml
 
 from home_renovations.findings import Finding, Severity
+from home_renovations.spec.materials import load_materials
 from home_renovations.spec.model import (
     MOUNTS,
     OPENING_KINDS,
+    ORIENTATIONS,
+    PATTERNS,
+    SIDES,
     SIZE_KEYS,
     STUD_SIZES,
     STUD_THICKNESS,
@@ -24,20 +28,26 @@ from home_renovations.spec.model import (
     UNKNOWN_REF,
     Between,
     Element,
+    Feature,
+    Finish,
     Framing,
     Layer,
+    Layout,
+    Mark,
     Opening,
     Placement,
     Position,
+    Region,
     Renovation,
     Space,
     Wall,
+    WallSpan,
 )
 from home_renovations.spec.studies import apply_overrides, load_studies, selected_overrides
 from home_renovations.spec.units import MM_PER, LengthError, is_rough, is_tbd, parse_length
 
 RENOVATION_KEYS = {"renovation", "title", "default_unit", "phases", "spaces"}
-SPACE_KEYS = {"space", "ceiling", "walls", "openings", "floor", "elements"}
+SPACE_KEYS = {"space", "ceiling", "walls", "openings", "floor", "elements", "finishes"}
 WALL_KEYS = {"id", "length", "turn", "framing"}
 FRAMING_KEYS = {"stud", "spacing", "studs"}
 OPENING_KEYS = {"id", "wall", "kind", "phase", "width", "height", "depth", "along", "up"}
@@ -254,6 +264,8 @@ def load_renovation(
 
     for rel, raw_space in raw_spaces.items():
         renovation.spaces.append(_read_space(reader, raw_space, rel))
+    renovation.tiles, tile_findings = load_materials(path, reader.default_unit)
+    reader.findings += tile_findings
     return renovation, reader.findings
 
 
@@ -286,7 +298,12 @@ def _read_space(r: Reader, raw: Any, rel: str) -> Space:
         _read_element(r, node, f"{rel} › elements › {i + 1}")
         for i, node in enumerate(r.items(data.get("elements"), f"{rel} › elements"))
     ]
-    return Space(space_id, rel, ceiling, walls, openings, layers, elements)
+    finishes = [
+        f
+        for i, node in enumerate(r.items(data.get("finishes"), f"{rel} › finishes"))
+        if (f := _read_finish(r, node, f"{rel} › finishes › {i + 1}")) is not None
+    ]
+    return Space(space_id, rel, ceiling, walls, openings, layers, elements, finishes)
 
 
 def _read_wall(r: Reader, raw: Any, where: str) -> Wall:
@@ -458,3 +475,153 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
         notes=r.text(data, "notes", where, required=False),
         where=where,
     )
+
+
+FINISH_KEYS = {"id", "phase", "region", "field", "features"}
+REGION_KEYS = {"walls", "bottom", "top", "floor", "except", "opening"}
+SPAN_KEYS = {"wall", "start", "end"}
+LAYOUT_KEYS = {"tile", "pattern", "offset", "orientation"}
+BORDER_KEYS = {"tile", "sides", "width"}
+BAND_KEYS = {"tile", "width", "at"}
+
+
+def _mark(r: Reader, value: Any, where: str, describe: str, subject: str) -> Mark | None:
+    """A starting point with an optional distance: 'tub.top' or {offset: 2 in, from: ...}."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return Mark(value, 0.0)
+    data = r.mapping(value, where, {"offset", "from"})
+    datum = r.text(data, "from", where)
+    if datum is None:
+        return None
+    return Mark(datum, r.length(data, "offset", where, describe, subject))
+
+
+def _layout(r: Reader, raw: Any, where: str, subject: str) -> Layout | None:
+    data = r.mapping(raw, where, LAYOUT_KEYS)
+    tile = r.text(data, "tile", where)
+    if tile is None:
+        return None
+    pattern = str(data.get("pattern", "offset"))
+    if pattern not in PATTERNS:
+        r.error(
+            "bad-pattern",
+            f"{where} › pattern",
+            f"Pattern must be one of: {', '.join(PATTERNS)}.",
+            subject,
+        )
+    offset = data.get("offset", 0.5)
+    if isinstance(offset, str) and "/" in offset:
+        num, _, den = offset.partition("/")
+        offset = float(num) / float(den)
+    if isinstance(offset, bool) or not isinstance(offset, int | float) or not 0 <= offset < 1:
+        r.error(
+            "bad-pattern",
+            f"{where} › offset",
+            "'offset' is the share of a tile each row shifts: a number like 1/3 or 0.5.",
+            subject,
+        )
+        offset = 0.5
+    orientation = str(data.get("orientation", "horizontal"))
+    if orientation not in ORIENTATIONS:
+        r.error(
+            "bad-pattern",
+            f"{where} › orientation",
+            f"Orientation must be one of: {', '.join(ORIENTATIONS)}.",
+            subject,
+        )
+    return Layout(tile, pattern, float(offset), orientation)
+
+
+def _feature(r: Reader, raw: Any, where: str, subject: str) -> Feature | None:
+    if not (isinstance(raw, dict) and len(raw) == 1):
+        r.error("bad-feature", where, "Each feature is one of: border, band.", subject)
+        return None
+    kind, value = next(iter(raw.items()))
+    here = f"{where} › {kind}"
+    if kind == "border":
+        data = r.mapping(value, here, BORDER_KEYS)
+        sides = data.get("sides", "all")
+        sides = SIDES if sides == "all" else tuple(str(s) for s in sides or [])
+        for side in sides:
+            if side not in SIDES:
+                r.error(
+                    "bad-feature",
+                    f"{here} › sides",
+                    f"'{side}' is not a side. Use: {', '.join(SIDES)}, or all.",
+                    subject,
+                )
+        tile = r.text(data, "tile", here)
+        width = r.length(data, "width", here, "the width of the border", subject, required=False)
+        return Feature("border", tile, sides, width) if tile else None
+    if kind == "band":
+        data = r.mapping(value, here, BAND_KEYS)
+        tile = r.text(data, "tile", here)
+        width = r.length(data, "width", here, "the height of the band", subject, required=False)
+        at = _mark(r, data.get("at"), f"{here} › at", "where the band starts", subject)
+        if at is None:
+            r.error(
+                "missing-value",
+                f"{here} › at",
+                "Say where the band is, like {offset: 48 in, from: subfloor}.",
+                subject,
+            )
+        return Feature("band", tile, (), width, at) if tile else None
+    r.error("bad-feature", where, f"'{kind}' is not a feature. Use: border, band.", subject)
+    return None
+
+
+def _read_finish(r: Reader, raw: Any, where: str) -> Finish | None:
+    data = r.mapping(raw, where, FINISH_KEYS)
+    fid = r.text(data, "id", where) or "?"
+    where = where.rsplit(" › ", 1)[0] + f" › {fid}"
+    region_raw = r.mapping(data.get("region") or {}, f"{where} › region", REGION_KEYS)
+    region = Region(
+        floor=bool(region_raw.get("floor", False)),
+        except_=[str(x) for x in region_raw.get("except") or []],
+        opening=region_raw.get("opening"),
+    )
+    for i, span in enumerate(r.items(region_raw.get("walls"), f"{where} › region › walls")):
+        here = f"{where} › region › walls › {i + 1}"
+        span_data = r.mapping(span, here, SPAN_KEYS)
+        wall = r.text(span_data, "wall", here)
+        if wall is None:
+            continue
+        start = _mark(r, span_data.get("start"), f"{here} › start", "where it starts", fid)
+        end = _mark(r, span_data.get("end"), f"{here} › end", "where it ends", fid)
+        region.walls.append(
+            WallSpan(wall, start or Mark("left-corner", 0.0), end or Mark("right-corner", 0.0))
+        )
+    if region.walls:
+        region.bottom = _mark(
+            r, region_raw.get("bottom"), f"{where} › region › bottom", "where the tile starts", fid
+        )
+        region.top = _mark(
+            r, region_raw.get("top"), f"{where} › region › top", "where the tile stops", fid
+        )
+        if region.bottom is None or region.top is None:
+            r.error(
+                "missing-value",
+                f"{where} › region",
+                "Tile on walls needs a 'bottom' and a 'top', like tub.top and ceiling.",
+                fid,
+            )
+    kinds = sum([bool(region.walls), region.floor, region.opening is not None])
+    if kinds != 1:
+        r.error(
+            "bad-region",
+            f"{where} › region",
+            "A region is one of: walls (with bottom and top), floor: true, or an opening.",
+            fid,
+        )
+    field_raw = data.get("field")
+    layout = _layout(r, field_raw, f"{where} › field", fid) if field_raw else None
+    features = [
+        f
+        for i, raw_f in enumerate(r.items(data.get("features"), f"{where} › features"))
+        if (f := _feature(r, raw_f, f"{where} › features › {i + 1}", fid)) is not None
+    ]
+    if layout is None and not features:
+        r.error("missing-value", where, "A finish needs a 'field' tile or features.", fid)
+    return Finish(fid, r.text(data, "phase", where), region, layout, features, where)

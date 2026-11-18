@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from home_renovations.spec.materials import Tile
     from home_renovations.spec.studies import Study
 
 ALONG_FROM = ("left-corner", "right-corner")
@@ -123,6 +124,67 @@ class Element:
     where: str
 
 
+@dataclass(frozen=True)
+class Mark:
+    """A point measured from a starting point: a corner or item edge along a wall, or a
+    height. Distances from `right-corner` go left; distances from `ceiling` go down."""
+
+    datum: str
+    offset: float | None
+
+
+@dataclass(frozen=True)
+class WallSpan:
+    wall: str
+    start: Mark
+    end: Mark
+
+
+@dataclass
+class Region:
+    """Where a finish goes: spans of walls between two heights, the floor, or the back of
+    a recess."""
+
+    walls: list[WallSpan] = field(default_factory=list)
+    bottom: Mark | None = None
+    top: Mark | None = None
+    floor: bool = False
+    except_: list[str] = field(default_factory=list)
+    opening: str | None = None
+
+
+PATTERNS = ("grid", "offset")
+ORIENTATIONS = ("horizontal", "vertical")
+SIDES = ("top", "bottom", "left", "right")
+
+
+@dataclass(frozen=True)
+class Layout:
+    tile: str
+    pattern: str = "offset"
+    offset: float = 0.5
+    orientation: str = "horizontal"
+
+
+@dataclass(frozen=True)
+class Feature:
+    kind: str  # border | band
+    tile: str
+    sides: tuple[str, ...] = SIDES
+    width: float | None = None
+    at: Mark | None = None
+
+
+@dataclass
+class Finish:
+    id: str
+    phase: str | None
+    region: Region
+    field: Layout | None
+    features: list[Feature]
+    where: str
+
+
 @dataclass
 class Space:
     id: str
@@ -132,6 +194,7 @@ class Space:
     openings: list[Opening]
     floor_layers: list[Layer]
     elements: list[Element]
+    finishes: list[Finish] = field(default_factory=list)
 
 
 @dataclass
@@ -143,3 +206,4 @@ class Renovation:
     phases: list[str]
     spaces: list[Space] = field(default_factory=list)
     studies: list[Study] = field(default_factory=list)
+    tiles: dict[str, Tile] = field(default_factory=dict)

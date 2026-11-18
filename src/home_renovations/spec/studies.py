@@ -27,7 +27,7 @@ import yaml
 from home_renovations.findings import Finding, Severity
 
 STUDY_KEYS = {"question", "options", "chosen", "frame"}
-ITEM_LISTS = ("walls", "openings", "elements")
+ITEM_LISTS = ("walls", "openings", "elements", "finishes")
 
 
 @dataclass
