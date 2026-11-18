@@ -475,7 +475,7 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
 
 FINISH_KEYS = {"id", "phase", "region", "field", "features"}
 REGION_KEYS = {"walls", "bottom", "top", "floor", "except", "opening"}
-SPAN_KEYS = {"wall", "start", "end"}
+SPAN_KEYS = {"wall", "start", "end", "bottom", "top"}
 LAYOUT_KEYS = {"tile", "pattern", "offset", "orientation", "along"}
 BORDER_KEYS = {"tile", "sides", "width"}
 BAND_KEYS = {"tile", "width", "at", "wall", "center"}
@@ -608,8 +608,16 @@ def _read_finish(r: Reader, raw: Any, where: str) -> Finish | None:
             continue
         start = _mark(r, span_data.get("start"), f"{here} › start", "where it starts", fid)
         end = _mark(r, span_data.get("end"), f"{here} › end", "where it ends", fid)
+        bottom = _mark(r, span_data.get("bottom"), f"{here} › bottom", "where it starts", fid)
+        top = _mark(r, span_data.get("top"), f"{here} › top", "where it stops", fid)
         region.walls.append(
-            WallSpan(wall, start or Mark("left-corner", 0.0), end or Mark("right-corner", 0.0))
+            WallSpan(
+                wall,
+                start or Mark("left-corner", 0.0),
+                end or Mark("right-corner", 0.0),
+                bottom,
+                top,
+            )
         )
     if region.walls:
         region.bottom = _mark(
@@ -618,7 +626,10 @@ def _read_finish(r: Reader, raw: Any, where: str) -> Finish | None:
         region.top = _mark(
             r, region_raw.get("top"), f"{where} › region › top", "where the tile stops", fid
         )
-        if region.bottom is None or region.top is None:
+        if any(
+            (s.bottom or region.bottom) is None or (s.top or region.top) is None
+            for s in region.walls
+        ):
             r.error(
                 "missing-value",
                 f"{where} › region",

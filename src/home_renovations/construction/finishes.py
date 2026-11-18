@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import shapely
+from shapely import affinity
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
@@ -77,10 +78,13 @@ class Span:
 
 
 def build_surfaces(builder: _Builder) -> list[Surface]:
+    """Finishes are built in the order they are listed. On a wall, a finish listed earlier
+    takes precedence: later ones go around it, with a grout joint between."""
     surfaces: list[Surface] = []
+    covered: dict[str, list[Polygon]] = defaultdict(list)  # per wall, in (along, up)
     for finish in builder.space.finishes:
         try:
-            surfaces += _finish(builder, finish)
+            surfaces += _finish(builder, finish, covered)
         except Unresolved as exc:
             builder.note(
                 "not-shown",
@@ -91,7 +95,7 @@ def build_surfaces(builder: _Builder) -> list[Surface]:
     return surfaces
 
 
-def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
+def _finish(builder: _Builder, finish: Finish, covered: dict[str, list[Polygon]]) -> list[Surface]:
     for tile_id in [finish.field.tile] if finish.field else []:
         if tile_id not in builder.tiles:
             raise Unresolved(f"tile '{tile_id}' is not in materials.yaml")
@@ -105,6 +109,14 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
     if region.walls:
         spans = _spans(builder, finish)
         (outline, area), place = _wall_area(builder, spans, region.except_)
+        taken = [
+            affinity.translate(poly, span.start - span.u0, 0.0)
+            for span in spans
+            for poly in covered.get(span.line.id, [])
+        ]
+        if taken:
+            outline = outline.difference(unary_union(taken))
+            area = area.difference(unary_union(taken))
     elif region.floor:
         area, place = _floor_area(builder, region.except_)
     else:
@@ -139,6 +151,14 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
         pieces = lay_out(area, field, features, field_axis=axis)
 
     grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
+    for span in spans:
+        on_wall = area.intersection(box(span.start, -1e9, span.start + span.length, 1e9))
+        if not on_wall.is_empty:
+            covered[span.line.id].append(
+                affinity.translate(on_wall, span.u0 - span.start, 0.0).buffer(
+                    grout.grout_width, join_style="mitre"
+                )
+            )
     surfaces = _group(finish, pieces, place, builder)
     surfaces += _grout(finish, area, place, grout, _face_depth(builder, finish))
     return surfaces
@@ -179,14 +199,14 @@ def _mark_z(builder: _Builder, mark: Mark) -> float:
 
 def _spans(builder: _Builder, finish: Finish) -> list[Span]:
     region = finish.region
-    z0 = _mark_z(builder, region.bottom)
-    z1 = _mark_z(builder, region.top)
     spans = []
     start = 0.0
     for wall_span in region.walls:
         line = builder.lines.get(wall_span.wall)
         if line is None:
             raise Unresolved(f"wall '{wall_span.wall}' is not known")
+        z0 = _mark_z(builder, wall_span.bottom or region.bottom)
+        z1 = _mark_z(builder, wall_span.top or region.top)
         u0 = _mark_u(builder, wall_span.start, line)
         u1 = _mark_u(builder, wall_span.end, line)
         u0, u1 = max(min(u0, u1), 0.0), min(max(u0, u1), line.length)
@@ -205,13 +225,16 @@ def _trimmed(builder: _Builder, finish: Finish, spans: list[Span], index: int) -
     walls = builder.space.walls
     order = [w.id for w in walls]
     i = order.index(span.line.id)
-    lengths = {s.line.id: (s.length, n) for n, s in enumerate(spans)}
+    lengths: dict[str, tuple[float, int]] = {}
+    for n, s in enumerate(spans):  # a wall may have several spans: compare the total
+        total, first = lengths.get(s.line.id, (0.0, n))
+        lengths[s.line.id] = (total + s.length, first)
     face = _face_depth(builder, finish)
 
     def allowance(neighbour: str) -> float:
         if neighbour not in lengths:
             return BOARD
-        mine, other = (span.length, index), lengths[neighbour]
+        mine, other = lengths[span.line.id], lengths[neighbour]
         runs_through = mine[0] > other[0] or (mine[0] == other[0] and mine[1] < other[1])
         return BOARD if runs_through else face
 

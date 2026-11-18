@@ -138,6 +138,8 @@ class WallSpan:
     wall: str
     start: Mark
     end: Mark
+    bottom: Mark | None = None  # overrides the region's bottom for this span
+    top: Mark | None = None  # overrides the region's top for this span
 
 
 @dataclass

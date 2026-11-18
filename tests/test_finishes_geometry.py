@@ -295,3 +295,67 @@ def test_side_borders_stay_at_the_ends_of_a_run_not_at_its_corners(tmp_path):
         for face in surface.faces:
             nearest = min(((x - corner[0]) ** 2 + (y - corner[1]) ** 2) ** 0.5 for x, y, _ in face)
             assert nearest > 20 * IN
+
+
+L_BACKSPLASH = """
+  - id: splash
+    phase: tile
+    region:
+      walls:
+        - { wall: top, end: cabinet.right-edge }
+        - { wall: top, start: cabinet.right-edge, end: { offset: 7.87, from: cabinet.right-edge },
+            bottom: subfloor }
+      bottom: cabinet.top
+      top: ceiling
+    field: { tile: marble, orientation: vertical }
+    features:
+      - border: { tile: plank, sides: [top, right] }
+  - id: base
+    phase: tile
+    region:
+      walls:
+        - { wall: top }
+      bottom: subfloor
+      top: { offset: 8, from: subfloor }
+      except: [cabinet]
+    field: { tile: plank, pattern: grid }
+"""
+
+CABINET = """    size: {width: 60, depth: 30, height: 15}
+  - id: cabinet
+    type: vanity-cabinet
+    phase: existing
+    back_to: top
+    plan:
+      - {offset: 0, from: top, to: near-edge}
+      - {offset: 0, from: left, to: near-edge}
+    size: {width: 54, depth: 21, height: 34}
+finishes:"""
+
+
+def test_border_runs_up_a_floor_to_ceiling_leg_and_across_the_top(tmp_path):
+    space = SPACE.replace("    size: {width: 60, depth: 30, height: 15}\nfinishes:", CABINET)
+    scene = make_scene(tmp_path, space + L_BACKSPLASH)
+    planks = [f for s in by_name(scene, "Tile/splash/") if s.tile == "plank" for f in s.faces]
+    xs = [x for f in planks for x, _, _ in f]
+    zs = [z for f in planks for _, _, z in f]
+    # The leg: from the cabinet's end (54 in) for one plank width, from the floor up.
+    leg = [f for f in planks if min(x for x, _, _ in f) >= 54 * IN - 0.5]
+    assert min(z for f in leg for _, _, z in f) == pytest.approx(0.0, abs=0.5)
+    assert max(xs) == pytest.approx((54 + 7.87) * IN, abs=0.5)
+    # The top border is up against the ceiling, all the way across.
+    top = [f for f in planks if min(z for _, _, z in f) > (96 - 8) * IN]
+    assert min(x for f in top for x, _, _ in f) == pytest.approx(BOARD, abs=0.5)
+    assert max(zs) == pytest.approx(96 * IN, abs=0.5)
+    # No border where the backsplash steps down beside the cabinet (left side of the leg).
+    marble = [f for s in by_name(scene, "Tile/splash/") if s.tile == "marble" for f in s.faces]
+    assert max(x for f in marble for x, _, _ in f) <= 54 * IN + 0.5
+
+
+def test_earlier_finishes_take_precedence_on_a_wall(tmp_path):
+    space = SPACE.replace("    size: {width: 60, depth: 30, height: 15}\nfinishes:", CABINET)
+    scene = make_scene(tmp_path, space + L_BACKSPLASH)
+    base = [f for s in by_name(scene, "Tile/base/") for f in s.faces]
+    xs = [x for f in base for x, _, _ in f]
+    # The base starts after the leg and a grout joint, not at the cabinet.
+    assert min(xs) == pytest.approx((54 + 7.87 + 1 / 8) * IN, abs=0.5)
