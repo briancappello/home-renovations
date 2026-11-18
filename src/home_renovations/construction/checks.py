@@ -466,6 +466,8 @@ def _check_wall_ref(ctx: Context, wall_id: str | None, subject: str, where: str)
 
 def _check_wall_element(ctx: Context, element: Element, ctype: CatalogType) -> None:
     wall_id = _infer_wall(ctx, element.wall, element.along)
+    if wall_id is None and element.fills:
+        wall_id = _wall_of(ctx, element.fills)
     wall = _check_wall_ref(ctx, wall_id, element.id, element.where)
     if element.fills:
         if wall and element.fills not in {o.id for o in ctx.space.openings if o.wall == wall.id}:

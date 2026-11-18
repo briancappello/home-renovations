@@ -134,7 +134,7 @@ first: `along: { offset: 0 in, from: vanity-light-box.center, to: center }`.
 
 When `along` is measured from another item, `wall` can be left out: the item is on the
 same wall as the one it is measured from (for `plan` items, the wall in their `back_to`).
-This works for openings too.
+This works for openings too. An element that `fills` an opening is on the opening's wall.
 
 ## Not covered yet
 

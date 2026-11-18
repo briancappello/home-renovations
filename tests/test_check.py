@@ -321,3 +321,17 @@ def test_missing_wall_without_reference_is_an_error(tmp_path):
     """,
     )
     assert "missing-value" in ids(run(room), Severity.ERROR)
+
+
+def test_filling_element_takes_the_opening_wall(tmp_path):
+    room = make_room(
+        tmp_path,
+        """
+    elements:
+      - id: cabinet
+        type: recessed-medicine-cabinet
+        phase: trim-out
+        fills: recess
+    """,
+    )
+    assert ids(run(room), Severity.ERROR) == set()
