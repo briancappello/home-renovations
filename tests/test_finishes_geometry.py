@@ -279,3 +279,19 @@ def test_center_strip_fills_between_whole_tiles_on_a_short_wall(tmp_path):
     right_marble = [f for s in shower if s.tile == "marble" and s.wall == "right" for f in s.faces]
     widths = {round(max(p[1] for p in f) - min(p[1] for p in f), 2) for f in right_marble}
     assert widths == {round(marble_w, 2)}
+
+
+def test_side_borders_stay_at_the_ends_of_a_run_not_at_its_corners(tmp_path):
+    space = SPACE.replace(
+        "      - band: { tile: mosaic, at: { offset: 48 in, from: subfloor } }",
+        "      - border: { tile: plank, sides: [left, right] }",
+    )
+    scene = make_scene(tmp_path, space)
+    planks = [s for s in by_name(scene, "Tile/shower/") if s.tile == "plank"]
+    assert {s.wall for s in planks} == {"right", "bottom"}
+    # The inside corner between the two walls is at (90, 0); no plank comes near it.
+    corner = (90 * IN, 0.0)
+    for surface in planks:
+        for face in surface.faces:
+            nearest = min(((x - corner[0]) ** 2 + (y - corner[1]) ** 2) ** 0.5 for x, y, _ in face)
+            assert nearest > 20 * IN

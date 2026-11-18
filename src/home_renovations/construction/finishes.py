@@ -101,9 +101,10 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
 
     region = finish.region
     spans: list[Span] = []
+    outline = None
     if region.walls:
         spans = _spans(builder, finish)
-        area, place = _wall_area(builder, spans, region.except_)
+        (outline, area), place = _wall_area(builder, spans, region.except_)
     elif region.floor:
         area, place = _floor_area(builder, region.except_)
     else:
@@ -119,21 +120,45 @@ def _finish(builder: _Builder, finish: Finish) -> list[Surface]:
                 f"wall '{finish.field.along}', which the tile runs along, is not known"
             )
         axis = line.direction
+    if spans:
+        # Features follow the whole run's outline, then are trimmed at the corners.
+        placed, _ = lay_features(outline, features)
+        pieces = _clip(placed, area)
+        taken = [
+            p.polygon.buffer(builder.tiles[p.tile].grout_width, join_style="mitre") for p in pieces
+        ]
+        remaining = area.difference(unary_union(taken)) if taken else area
     if spans and field is not None:
         # Each wall is laid out on its own, from its own edges, the way a tiler works.
-        pieces, remaining = lay_features(area, features)
         for span in spans:
             x0, x1 = span.usable
             on_wall = remaining.intersection(box(x0, -1e9, x1, 1e9))
             for part in polygons(on_wall):
                 pieces += lay_field(part, field[0], field[1])
-    else:
+    elif not spans:
         pieces = lay_out(area, field, features, field_axis=axis)
 
     grout = builder.tiles[finish.field.tile if finish.field else finish.features[0].tile]
     surfaces = _group(finish, pieces, place, builder)
     surfaces += _grout(finish, area, place, grout, _face_depth(builder, finish))
     return surfaces
+
+
+def _clip(pieces: list[Piece], area) -> list[Piece]:
+    out = []
+    for piece in pieces:
+        for part in polygons(piece.polygon.intersection(area)):
+            out.append(
+                Piece(
+                    part,
+                    piece.tile,
+                    piece.image,
+                    piece.frame,
+                    piece.full and part.area >= piece.polygon.area - 1.0,
+                    piece.role,
+                )
+            )
+    return out
 
 
 def _mark_u(builder: _Builder, mark: Mark, line: WallLine) -> float:
@@ -236,11 +261,15 @@ def _standing(builder: _Builder, span: Span, item_ids: list[str]) -> list[Polygo
 
 
 def _wall_area(builder: _Builder, spans: list[Span], except_: list[str]):
-    area = unary_union([box(s.usable[0], s.z0, s.usable[1], s.z1) for s in spans])
+    """The whole run of walls as one area, and the part tile can cover after allowing for
+    the corners. Borders follow the outline of the whole run, not the corner gaps."""
+    outline = unary_union([box(s.start, s.z0, s.start + s.length, s.z1) for s in spans])
+    usable = unary_union([box(s.usable[0], s.z0, s.usable[1], s.z1) for s in spans])
     holes = [h for s in spans for h in _cutouts(builder, s)]
     holes += [h for s in spans for h in _standing(builder, s, except_)]
     if holes:
-        area = area.difference(unary_union(holes))
+        outline = outline.difference(unary_union(holes))
+    area = outline.intersection(usable)
 
     def place(polygon: Polygon, depth: float):
         """Fold a flat piece back onto the walls: one (wall, 3D polygon) per wall."""
@@ -251,7 +280,7 @@ def _wall_area(builder: _Builder, spans: list[Span], except_: list[str]):
                 out.append((span.line.id, piece, _wall_point(span, depth)))
         return out
 
-    return area, place
+    return (outline, area), place
 
 
 def _wall_point(span: Span, depth: float):
