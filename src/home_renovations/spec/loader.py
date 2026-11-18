@@ -33,6 +33,7 @@ from home_renovations.spec.model import (
     Space,
     Wall,
 )
+from home_renovations.spec.studies import apply_overrides, load_studies, selected_overrides
 from home_renovations.spec.units import MM_PER, LengthError, is_rough, is_tbd, parse_length
 
 RENOVATION_KEYS = {"renovation", "title", "default_unit", "phases", "spaces"}
@@ -195,7 +196,11 @@ def _placement(
     return Between(ends[0], ends[1], None if at is None else float(at))
 
 
-def load_renovation(path: Path) -> tuple[Renovation | None, list[Finding]]:
+def load_renovation(
+    path: Path, selection: dict[str, str] | None = None
+) -> tuple[Renovation | None, list[Finding]]:
+    """Load a renovation. Each study's chosen option is applied, unless `selection`
+    names a different option for it."""
     path = Path(path)
     spec_file = path / "renovation.yaml"
     if not spec_file.is_file():
@@ -232,13 +237,23 @@ def load_renovation(path: Path) -> tuple[Renovation | None, list[Finding]]:
         default_unit=reader.default_unit,
         phases=phases,
     )
+    raw_spaces: dict[str, Any] = {}
     for name in reader.items(data.get("spaces"), f"{where} › spaces"):
         space_file = path / "spaces" / f"{name}.yaml"
         rel = f"spaces/{name}.yaml"
         if not space_file.is_file():
             reader.error("space-missing", f"{where} › spaces", f"The file {rel} does not exist.")
             continue
-        renovation.spaces.append(_read_space(reader, _read_yaml(space_file), rel))
+        raw_spaces[rel] = _read_yaml(space_file)
+
+    studies, study_findings = load_studies(path)
+    renovation.studies = studies
+    overrides, override_findings = selected_overrides(studies, selection)
+    raw_spaces, apply_findings = apply_overrides(raw_spaces, overrides)
+    reader.findings += study_findings + override_findings + apply_findings
+
+    for rel, raw_space in raw_spaces.items():
+        renovation.spaces.append(_read_space(reader, raw_space, rel))
     return renovation, reader.findings
 
 

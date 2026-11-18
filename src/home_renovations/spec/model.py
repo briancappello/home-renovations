@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from home_renovations.spec.studies import Study
 
 ALONG_FROM = ("left-corner", "right-corner")
 UP_FROM = ("subfloor", "finished-floor", "ceiling")
@@ -138,3 +142,4 @@ class Renovation:
     default_unit: str | None
     phases: list[str]
     spaces: list[Space] = field(default_factory=list)
+    studies: list[Study] = field(default_factory=list)
