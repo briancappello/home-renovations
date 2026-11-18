@@ -199,12 +199,22 @@ def _band(area: BaseGeometry, band: Band) -> list[Piece]:
         strip = box(band.start, miny - 1, end, maxy + 1).intersection(area)
     else:
         strip = box(minx - 1, band.start, maxx + 1, end).intersection(area)
-    if band.tile.mosaic:
-        return _sheet(strip, band.tile, "band", (0.0, 1.0) if band.vertical else (1.0, 0.0))
+    tile = band.tile
+    if tile.mosaic:
+        return _sheet(strip, tile, "band", (0.0, 1.0) if band.vertical else (1.0, 0.0))
+    # Rows of tile along the strip, half offset like a mosaic sheet. Rows are centered,
+    # so any cut rows at the two edges match; a strip narrower than one tile is one
+    # ripped row.
+    step = tile.width + tile.grout_width
+    rows = max(int((band.width + tile.grout_width) // step), 1)
+    used = rows * tile.width + (rows - 1) * tile.grout_width
+    margin = (band.width - used) / 2 if band.width > tile.width else 0.0
     if band.vertical:
-        # Tiles run up the strip; rows build toward the left of the axis, so start right.
-        return _rows(strip, band.tile, (0.0, 1.0), 0.0, "band", origin=(end, miny), max_rows=1)
-    return _rows(strip, band.tile, (1.0, 0.0), 0.0, "band", origin=(minx, band.start), max_rows=1)
+        # Rows build toward the left of the axis, so start at the right edge.
+        origin = (end - margin + (step if margin > tile.grout_width else 0.0), miny)
+        return _rows(strip, tile, (0.0, 1.0), 0.5, "band", origin=origin)
+    origin = (minx, band.start + margin - (step if margin > tile.grout_width else 0.0))
+    return _rows(strip, tile, (1.0, 0.0), 0.5, "band", origin=origin)
 
 
 def _side(normal: tuple[float, float]) -> str | None:

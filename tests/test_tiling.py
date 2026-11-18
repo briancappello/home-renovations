@@ -141,3 +141,27 @@ def test_mosaic_rows_run_along_the_strip():
 
     flat = lay_out(area, None, [Band(MOSAIC, 40 * IN, 2 * IN)])
     assert flat[0].frame.axis == (1.0, 0.0)
+
+
+GLASS = Tile("glass", 5.9 * IN, 1.85 * IN, 8.0, "glass", (Path("g.jpg"),), False, GROUT, "#ccc")
+
+
+def test_strip_of_small_tile_is_centered_with_matching_edges():
+    area = box(0, 0, 32 * IN, 80 * IN)
+    start, width = 12.435 * IN, 7.13 * IN
+    pieces = lay_out(area, None, [Band(GLASS, start, width, vertical=True)])
+    columns = {}
+    for p in pieces:
+        minx, miny, maxx, maxy = p.polygon.bounds
+        columns.setdefault((round(minx, 1), round(maxx, 1)), []).append(maxy - miny)
+    spans = sorted(columns)
+    widths = [b - a for a, b in spans]
+    assert len(spans) == 5  # three whole columns, a cut column at each edge
+    assert widths[0] == pytest.approx(widths[-1], abs=0.2)  # symmetric
+    assert widths[1:4] == pytest.approx([1.85 * IN] * 3, abs=0.2)
+    assert spans[0][0] == pytest.approx(start, abs=0.2) and spans[-1][1] == pytest.approx(
+        start + width, abs=0.2
+    )
+    # Pieces run up the strip: whole pieces are 5.9 in tall.
+    assert max(h for hs in columns.values() for h in hs) == pytest.approx(5.9 * IN, abs=0.2)
+    gaps_respected(pieces)
