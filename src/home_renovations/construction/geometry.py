@@ -79,6 +79,7 @@ class Box:
     host: str | None = None
     fills: str | None = None
     type: str | None = None
+    shape: tuple = ()  # library Parts; empty means a plain box
 
     @property
     def y_axis(self) -> Vec:
@@ -533,6 +534,7 @@ class _Builder:
                 height,
                 host=line.id,
                 type=ctype.id,
+                shape=ctype.shape,
             )
 
         x_axis: Vec = (1.0, 0.0)
@@ -555,6 +557,7 @@ class _Builder:
             depth,
             height,
             type=ctype.id,
+            shape=ctype.shape,
         )
 
     def _plan_center(self, element: Element, x_axis: Vec, width: float, depth: float) -> Vec:

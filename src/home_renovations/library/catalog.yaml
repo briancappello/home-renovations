@@ -9,6 +9,8 @@
 # up: default vertical placement, used when the spec does not give one.
 # fills_opening: the element takes its size from the wall opening it fills.
 # in_wall: wall items that sit inside the wall cavity instead of in front of it.
+# shape: optional parts drawn instead of a plain box, as fractions of the size.
+#   x: left to right, y: back (0) to front (1), z: bottom to top. kind: box | ellipse.
 # standard_size: a standard part (box, stub-out). Its typical size is not worth asking about.
 
 types:
@@ -82,6 +84,9 @@ types:
     oriented: true
     size: { width: 15 in, depth: 28 in, height: 30 in }
     up: { offset: 0 in, from: finished-floor, to: bottom }
+    shape:
+      - { kind: box, x: [0.0, 1.0], y: [0.0, 0.28], z: [0.5, 1.0] }       # tank
+      - { kind: ellipse, x: [0.06, 0.94], y: [0.18, 1.0], z: [0.0, 0.53] }  # bowl, to the seat
 
   vanity-cabinet:
     label: vanity cabinet
@@ -102,6 +107,8 @@ types:
     mount: plan
     oriented: true
     size: { width: 16 in, depth: 16 in, height: 6 in }
+    shape:
+      - { kind: ellipse, x: [0.0, 1.0], y: [0.0, 1.0], z: [0.0, 1.0] }
 
   faucet:
     label: faucet

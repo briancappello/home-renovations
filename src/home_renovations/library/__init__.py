@@ -19,6 +19,20 @@ class IfcMapping:
 
 
 @dataclass(frozen=True)
+class Part:
+    """A piece of an item's shape, as fractions of its size. `y` runs from the back (0) to
+    the front (1)."""
+
+    kind: str  # box | ellipse
+    x: tuple[float, float]
+    y: tuple[float, float]
+    z: tuple[float, float]
+
+
+PART_KINDS = ("box", "ellipse")
+
+
+@dataclass(frozen=True)
 class CatalogType:
     id: str
     label: str
@@ -30,6 +44,7 @@ class CatalogType:
     fills_opening: bool
     standard_size: bool
     in_wall: bool
+    shape: tuple[Part, ...] = ()
 
 
 Catalog = dict[str, CatalogType]
@@ -38,6 +53,19 @@ Catalog = dict[str, CatalogType]
 def load_catalog() -> Catalog:
     text = resources.files(__package__).joinpath("catalog.yaml").read_text(encoding="utf-8")
     return parse_catalog(yaml.safe_load(text))
+
+
+def _part(type_id: str, raw: dict) -> Part:
+    kind = raw.get("kind")
+    ranges = []
+    for axis in ("x", "y", "z"):
+        lo, hi = raw[axis]
+        if not 0 <= lo < hi <= 1:
+            raise ValueError(f"catalog type '{type_id}': shape {axis} must be within 0..1")
+        ranges.append((float(lo), float(hi)))
+    if kind not in PART_KINDS:
+        raise ValueError(f"catalog type '{type_id}': shape kind must be one of {PART_KINDS}")
+    return Part(kind, *ranges)
 
 
 def parse_catalog(data: dict) -> Catalog:
@@ -61,5 +89,6 @@ def parse_catalog(data: dict) -> Catalog:
             fills_opening=bool(raw.get("fills_opening", False)),
             standard_size=bool(raw.get("standard_size", False)),
             in_wall=bool(raw.get("in_wall", False)),
+            shape=tuple(_part(type_id, p) for p in raw.get("shape") or []),
         )
     return catalog

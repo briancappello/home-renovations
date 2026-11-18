@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import ifcopenshell
@@ -20,6 +21,7 @@ from ifcopenshell.util.shape_builder import ShapeBuilder
 from home_renovations.construction.geometry import Box, Scene, Slab
 
 PSET = "EPset_Renovation"
+ELLIPSE_POINTS = 32
 
 
 def write_ifc(scenes: list[Scene], title: str, path: Path) -> Path:
@@ -105,14 +107,35 @@ class _Writer:
 
     def box(self, box: Box):
         product = self._entity(box.ifc, box.id)
-        w, d = box.width / 2, box.depth / 2
-        profile = self.builder.polyline([(-w, -d), (w, -d), (w, d), (-w, d)], closed=True)
-        solid = self.builder.extrude(profile, box.height)
-        representation = self.builder.get_representation(self.body, solid)
+        if box.shape:
+            solids = [self._part(box, part) for part in box.shape]
+        else:
+            w, d = box.width / 2, box.depth / 2
+            profile = self.builder.polyline([(-w, -d), (w, -d), (w, d), (-w, d)], closed=True)
+            solids = [self.builder.extrude(profile, box.height)]
+        representation = self.builder.get_representation(self.body, solids)
         ifcopenshell.api.geometry.assign_representation(self.model, product, representation)
         self._place(product, box.x_axis, (box.center[0], box.center[1], box.z))
         self._phase(product, box.phase, box.id)
         return product
+
+    def _part(self, box: Box, part):
+        """One part of an item's shape. In local coordinates the back is at +depth/2."""
+        x0 = -box.width / 2 + part.x[0] * box.width
+        x1 = -box.width / 2 + part.x[1] * box.width
+        y0 = box.depth / 2 - part.y[1] * box.depth
+        y1 = box.depth / 2 - part.y[0] * box.depth
+        z0, z1 = part.z[0] * box.height, part.z[1] * box.height
+        if part.kind == "ellipse":
+            cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+            points = [
+                (cx + rx * math.cos(a), cy + ry * math.sin(a))
+                for a in (2 * math.pi * i / ELLIPSE_POINTS for i in range(ELLIPSE_POINTS))
+            ]
+        else:
+            points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        profile = self.builder.polyline(points, closed=True)
+        return self.builder.extrude(profile, z1 - z0, position=(0.0, 0.0, z0))
 
     def slab(self, slab: Slab):
         product = self._entity(slab.ifc, slab.id)

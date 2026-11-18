@@ -88,3 +88,46 @@ def test_geometry_is_valid_and_in_place(model):
     # Room is 90 x 60; the tub sits in the bottom-right corner, back to the bottom wall.
     assert matrix[0][3] == pytest.approx((90 - 30) * IN)
     assert matrix[1][3] == pytest.approx(15 * IN)
+
+
+def test_shaped_items_are_drawn_from_their_parts(tmp_path):
+    (tmp_path / "spaces").mkdir()
+    (tmp_path / "renovation.yaml").write_text(
+        textwrap.dedent("""
+        renovation: test
+        default_unit: in
+        phases: [existing]
+        spaces: [room]
+    """)
+    )
+    space = (
+        SPACE
+        + """
+  - id: toilet
+    type: toilet
+    phase: existing
+    back_to: top
+    plan:
+      - {offset: 1, from: top, to: near-edge}
+      - {offset: 18, from: left, to: center}
+"""
+    )
+    (tmp_path / "spaces" / "room.yaml").write_text(space)
+    renovation, _ = load_renovation(tmp_path)
+    path = write_ifc(build_scenes(renovation, load_catalog()), "Test", tmp_path / "m.ifc")
+    model = ifcopenshell.open(str(path))
+    toilet = by_name(model, "toilet")
+    (body,) = toilet.Representation.Representations
+    assert len(body.Items) == 2  # tank and bowl
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    shape = ifcopenshell.geom.create_shape(settings, toilet)
+    verts = [v * 1000 for v in shape.geometry.verts]  # metres to millimetres
+    ys = verts[1::3]
+    zs = verts[2::3]
+    # The tank is at the back, against the top wall (y = 60 in), and reaches 30 in high.
+    top_y = 60 * IN
+    tank_ys = [y for y, z in zip(ys, zs, strict=True) if z > 20 * IN]
+    assert max(tank_ys) == pytest.approx(top_y - 1 * IN, abs=1)
+    assert min(tank_ys) > top_y - 1 * IN - 0.3 * 28 * IN
+    assert max(zs) == pytest.approx(30 * IN, abs=1)
