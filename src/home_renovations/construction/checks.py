@@ -68,6 +68,7 @@ class Context:
 def check_renovation(renovation: Renovation, catalog: Catalog) -> list[Finding]:
     findings: list[Finding] = []
     unit = renovation.default_unit or "in"
+    _check_objects(renovation, catalog, findings)
     for space in renovation.spaces:
         ctx = Context(renovation, space, catalog, unit, findings)
         _check_ids(ctx)
@@ -79,6 +80,37 @@ def check_renovation(renovation: Renovation, catalog: Catalog) -> list[Finding]:
         _check_finished_floor_known(ctx)
         _check_finish_materials(ctx)
     return findings
+
+
+def _check_objects(renovation: Renovation, catalog: Catalog, findings: list[Finding]) -> None:
+    """Each object in objects.yaml has a catalog type, and its materials go on parts that
+    type has."""
+    for obj in renovation.objects.values():
+        ctype = catalog.get(obj.type)
+        if ctype is None:
+            findings.append(
+                Finding(
+                    "unknown-type",
+                    Severity.ERROR,
+                    f"Object '{obj.id}' is a '{obj.type}', which is not in the catalog. Known "
+                    f"types: {', '.join(sorted(catalog))}.",
+                    obj.id,
+                    f"{obj.where} › type",
+                )
+            )
+            continue
+        for part in obj.materials:
+            if part not in ctype.surfaces:
+                findings.append(
+                    Finding(
+                        "unknown-part",
+                        Severity.ERROR,
+                        f"Object '{obj.id}' ({ctype.label}) has no part called '{part}'. "
+                        f"Its parts are: {', '.join(ctype.surfaces)}.",
+                        obj.id,
+                        f"{obj.where} › materials › {part}",
+                    )
+                )
 
 
 def _check_finish_materials(ctx: Context) -> None:
@@ -440,6 +472,8 @@ def _check_element(ctx: Context, element: Element) -> None:
     eid, where = element.id, element.where
     _check_phase(ctx, element.phase, eid, where)
     ctype = ctx.catalog.get(element.type)
+    if ctype is None and element.object is not None:
+        return  # reported once, for the object
     if ctype is None:
         ctx.add(
             "unknown-type",

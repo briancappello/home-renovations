@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from home_renovations.findings import Finding, Severity
@@ -113,3 +114,27 @@ class Reader:
         if origin is None or to is None:
             return None
         return Position(offset, origin, to)
+
+    def file(self, root: Path, value: Any, where: str, subject: str) -> Path | None:
+        """A file given relative to the renovation folder. It must exist."""
+        if value is None:
+            return None
+        path = root / str(value)
+        if not path.is_file():
+            self.error("missing-file", where, f"The file {path} does not exist.", subject)
+            return None
+        return path
+
+    def url(self, value: Any, where: str, subject: str) -> str | None:
+        """A product's web address."""
+        if value is None:
+            return None
+        if not str(value).startswith(("http://", "https://")):
+            self.error(
+                "bad-url",
+                where,
+                f"'product' is the web address of '{subject}', starting with https://.",
+                subject,
+            )
+            return None
+        return str(value)

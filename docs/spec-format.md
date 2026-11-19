@@ -7,6 +7,7 @@ A renovation is a folder:
   renovation.yaml
   spaces/<space>.yaml
   materials.yaml        # optional: what each material is
+  objects.yaml          # optional: the specific things placed in the room
   studies.yaml          # optional: design questions with options
 ```
 
@@ -121,13 +122,12 @@ elements:
     up: { offset: 80 in, from: finished-floor, to: center }
 
   - id: toilet
-    type: toilet
+    object: toilet          # from objects.yaml: gives its type, size, and materials
     phase: trim-out
     back_to: north          # for items with a back and a front
     plan:                   # distances from two walls that meet at a corner
       - { offset: 0 in, from: north, to: near-edge }
       - { offset: 18 in, from: west, to: center }
-    size: { width: 15 in, depth: 28 in, height: 30 in }
 ```
 
 ### Walls
@@ -138,8 +138,10 @@ inside corner turns `left`. The check confirms that the lengths close into a roo
 
 ### Elements
 
-Each element has a catalog `type` (see `src/home_renovations/library/catalog.yaml`) and a
-`phase`. The catalog decides how it is placed:
+Each element is either an `object` from `objects.yaml` (the owner's own toilet, vanity,
+light, and so on) or a generic catalog `type` (see
+`src/home_renovations/library/catalog.yaml`), such as an electrical box. Each element also
+has a `phase`. The catalog type decides how it is placed:
 
 - `mount: wall` items need `wall`, `along`, and `up`. Windows and doors use
   `fills: <opening-id>` instead and take their size from the opening.
@@ -149,7 +151,9 @@ Each element has a catalog `type` (see `src/home_renovations/library/catalog.yam
 
 `size` has `width` (left to right, facing the item), `depth` (out from its back), and
 `height`. Sizes left out use the catalog's typical size and are reported as assumptions.
-`mount` can be overridden per element, for example a wall-mounted faucet.
+An element that is an `object` takes its type and size from `objects.yaml`, and may not
+set `type` or `size` itself: the size is written in one place, so two places cannot
+disagree. `mount` can be overridden per element, for example a wall-mounted faucet.
 
 Something installed in two stages, such as an electrical box (rough-in) and the light
 that attaches to it (trim-out), is two elements. Place the second one relative to the
@@ -248,6 +252,38 @@ Every kind also takes `label`, `product` (a web address), `photo`, and `notes`.
 - Older files listed tiles under `tiles:` and the grout under `grout:`. `homereno check`
   reports that layout as an error: move each tile under `materials:` with `kind: tile`,
   and the grout into an entry with `kind: grout`.
+
+## objects.yaml (optional): the object inventory
+
+The specific things that go into the room, independent of where they are placed: the
+owner's own toilet, vanity cabinet, sink, faucet, lights, and so on. Elements in a space
+use one with `object: <id>`.
+
+```yaml
+objects:
+  vanity-cabinet:
+    type: vanity-cabinet                      # from the catalog: how it is placed, its IFC class
+    label: Shaker vanity, 54 in               # optional, for people
+    product: https://example.com/vanity       # optional: where to buy it
+    photo: sources/products/vanity.jpg        # optional: a photo of the product
+    size: { width: 54 in, depth: ~21 in, height: ~30 in }
+    materials: { body: vanity-paint, handles: brass }   # part -> materials.yaml
+  toilet:
+    type: toilet
+    size: { width: ~15 in, depth: ~28 in, height: ~30 in }
+    model: sources/models/toilet.glb          # optional: a 3D model for renders
+```
+
+- `size` follows the same rules as everywhere else: `~` for a rough value, `TBD` for one
+  not known yet. Sizes left out use the catalog's typical size, reported as assumptions.
+- `materials` gives a material to each named part of the object. The parts of each type
+  are listed in the catalog (`surface:` on its shape); `homereno check` lists them when a
+  name is wrong. Parts without a material keep the type's default look.
+- Without a `model`, renders draw the catalog's shape for the type. A `model` is a glTF
+  (`.glb`, `.gltf`) or OBJ (`.obj`) file whose front faces +Z (the glTF convention). Renders
+  scale it evenly to fit inside `size`, stand it on its bottom, and put its back against
+  the item's back. The model file only changes renders; the IFC model keeps the catalog
+  shape, and `materials` apply to that shape.
 
 ## Finishes: where tile goes
 

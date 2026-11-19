@@ -37,8 +37,14 @@ spec (YAML) ──► spec/          load, validate
 
 The Blender boundary is strict. Blender has its own Python, so scripts in `blender/`
 cannot use packages from the tool's virtual environment. They receive only two inputs:
-the IFC file and a small JSON job file (which views, which phase, which cameras).
-Everything that needs reasoning happens before that boundary.
+the IFC file and a small JSON job file (which views, which phase, which cameras, how each
+appearance looks, and which 3D model files stand in for which items). Everything that
+needs reasoning happens before that boundary.
+
+Appearances cross the boundary by name. Each part of an item carries an IFC surface style
+named `look/<name>` (a built-in look from `library/looks.yaml`) or `material/<id>` (from
+the renovation's `materials.yaml`). Bonsai turns those styles into material slots with the
+same names, and the job file describes each name.
 
 The tool venv pins the same ifcopenshell version that Bonsai bundles, so the IFC files
 written outside Blender are read by the same library inside Blender.
@@ -55,11 +61,12 @@ format is in [spec-format.md](spec-format.md).
 | **wall** | A wall run with framing. It has two faces, so rooms can share it. |
 | **layer** | Material applied to a face, floor, or ceiling (board, membrane, tile), tagged with a phase. |
 | **opening** | A hole in a wall: door, window, recess. |
-| **element** | Anything placed in or on the room, chosen from the catalog. |
+| **element** | Anything placed in or on the room: an object from the inventory, or a generic catalog type. |
+| **object** | One specific thing from the renovation's inventory (`objects.yaml`), such as the owner's toilet: its catalog type, size, materials, and optionally a 3D model. |
 | **material** | One building material from the renovation's inventory (`materials.yaml`): a tile, paint, countertop slab, grout, and so on. |
 | **finish zone** | An area of a surface with a material or tile pattern. |
 | **pattern** | A reusable tile layout. |
-| **catalog** | Element types with dimensions and their IFC class. |
+| **catalog** | Element types with their IFC class, typical size, and generic shape. |
 
 ### Positions and datums
 
@@ -125,6 +132,7 @@ Project data lives outside this repository, one folder per house:
       brief.md                # the user's own words, kept as the source of intent
       renovation.yaml         # phases, spaces touched
       materials.yaml          # what each building material is (tile, paint, slab, ...)
+      objects.yaml            # the specific things placed in the room (toilet, vanity, ...)
       spaces/<space>.yaml     # the room spec
       build/                  # generated output (not committed)
 ```

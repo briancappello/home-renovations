@@ -14,10 +14,12 @@ import ifcopenshell.api.project
 import ifcopenshell.api.pset
 import ifcopenshell.api.root
 import ifcopenshell.api.spatial
+import ifcopenshell.api.style
 import ifcopenshell.api.unit
 import numpy as np
 from ifcopenshell.util.shape_builder import ShapeBuilder
 
+from home_renovations.construction.appearance import resolve
 from home_renovations.construction.geometry import Box, Scene, Slab
 
 PSET = "EPset_Renovation"
@@ -57,8 +59,11 @@ class _Writer:
         self.storey = storey
         self.builder = ShapeBuilder(model)
         self.products: dict[str, ifcopenshell.entity_instance] = {}
+        self.styles: dict[str, ifcopenshell.entity_instance] = {}
+        self.materials: dict = {}
 
     def scene(self, scene: Scene) -> None:
+        self.materials = scene.materials
         contained = []
         for slab in scene.slabs:
             contained.append(self.slab(slab))
@@ -109,15 +114,36 @@ class _Writer:
         product = self._entity(box.ifc, box.id)
         if box.shape:
             solids = [self._part(box, part) for part in box.shape]
+            styles = [box.style(part.surface, part.look) for part in box.shape]
         else:
             w, d = box.width / 2, box.depth / 2
             profile = self.builder.polyline([(-w, -d), (w, -d), (w, d), (-w, d)], closed=True)
             solids = [self.builder.extrude(profile, box.height)]
+            styles = [box.style()]
+        if box.kind == "element":
+            for solid, key in zip(solids, styles, strict=True):
+                ifcopenshell.api.style.assign_item_style(
+                    self.model, item=solid, style=self._style(key)
+                )
         representation = self.builder.get_representation(self.body, solids)
         ifcopenshell.api.geometry.assign_representation(self.model, product, representation)
         self._place(product, box.x_axis, (box.center[0], box.center[1], box.z))
         self._phase(product, box.phase, box.id)
         return product
+
+    def _style(self, key: str):
+        """One surface style per appearance. Renders find a part's appearance by its name."""
+        if key not in self.styles:
+            style = ifcopenshell.api.style.add_style(self.model, name=key)
+            r, g, b = (c ** (1 / 2.2) for c in resolve(key, self.materials)["color"])
+            ifcopenshell.api.style.add_surface_style(
+                self.model,
+                style=style,
+                ifc_class="IfcSurfaceStyleShading",
+                attributes={"SurfaceColour": {"Name": None, "Red": r, "Green": g, "Blue": b}},
+            )
+            self.styles[key] = style
+        return self.styles[key]
 
     def _part(self, box: Box, part):
         """One part of an item's shape. In local coordinates the back is at +depth/2."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 from importlib import resources
 
 import yaml
@@ -27,6 +28,8 @@ class Part:
     x: tuple[float, float]
     y: tuple[float, float]
     z: tuple[float, float]
+    surface: str = "body"  # the name an object's `materials` uses for this part
+    look: str | None = None  # built-in look when no material is chosen; default: the type's
 
 
 PART_KINDS = ("box", "ellipse")
@@ -45,14 +48,33 @@ class CatalogType:
     standard_size: bool
     in_wall: bool
     shape: tuple[Part, ...] = ()
+    look: str = "neutral"
+
+    @property
+    def surfaces(self) -> tuple[str, ...]:
+        """Names of the parts an object of this type can give materials to."""
+        return tuple(dict.fromkeys(p.surface for p in self.shape)) or ("body",)
 
 
 Catalog = dict[str, CatalogType]
+Look = dict[str, object]
+
+
+@cache
+def load_looks() -> dict[str, Look]:
+    text = resources.files(__package__).joinpath("looks.yaml").read_text(encoding="utf-8")
+    return yaml.safe_load(text)["looks"]
 
 
 def load_catalog() -> Catalog:
     text = resources.files(__package__).joinpath("catalog.yaml").read_text(encoding="utf-8")
     return parse_catalog(yaml.safe_load(text))
+
+
+def _look(type_id: str, look: str | None) -> str | None:
+    if look is not None and look not in load_looks():
+        raise ValueError(f"catalog type '{type_id}': '{look}' is not in looks.yaml")
+    return look
 
 
 def _part(type_id: str, raw: dict) -> Part:
@@ -65,7 +87,7 @@ def _part(type_id: str, raw: dict) -> Part:
         ranges.append((float(lo), float(hi)))
     if kind not in PART_KINDS:
         raise ValueError(f"catalog type '{type_id}': shape kind must be one of {PART_KINDS}")
-    return Part(kind, *ranges)
+    return Part(kind, *ranges, str(raw.get("surface", "body")), _look(type_id, raw.get("look")))
 
 
 def parse_catalog(data: dict) -> Catalog:
@@ -90,5 +112,6 @@ def parse_catalog(data: dict) -> Catalog:
             standard_size=bool(raw.get("standard_size", False)),
             in_wall=bool(raw.get("in_wall", False)),
             shape=tuple(_part(type_id, p) for p in raw.get("shape") or []),
+            look=_look(type_id, raw.get("look")) or "neutral",
         )
     return catalog

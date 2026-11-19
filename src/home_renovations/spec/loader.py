@@ -40,6 +40,7 @@ from home_renovations.spec.model import (
     Wall,
     WallSpan,
 )
+from home_renovations.spec.objects import InventoryObject, load_objects
 from home_renovations.spec.reader import Reader
 from home_renovations.spec.studies import apply_overrides, load_studies, selected_overrides
 from home_renovations.spec.units import MM_PER, is_tbd
@@ -63,6 +64,7 @@ ELEMENT_KEYS = {
     "fills",
     "size",
     "notes",
+    "object",
 }
 LAYER_KEYS = {"material", "thickness", "phase"}
 BETWEEN_KEYS = {"between", "at"}
@@ -162,7 +164,48 @@ def load_renovation(
         renovation.spaces.append(_read_space(reader, raw_space, rel))
     renovation.materials, material_findings = load_materials(path, reader.default_unit)
     reader.findings += material_findings
+    renovation.objects, object_findings = load_objects(
+        path, reader.default_unit, renovation.materials
+    )
+    reader.findings += object_findings
+    for space in renovation.spaces:
+        for element in space.elements:
+            _use_object(reader, element, renovation.objects)
     return renovation, reader.findings
+
+
+def _use_object(r: Reader, element: Element, objects: dict[str, InventoryObject]) -> None:
+    """Take the type and size of an element from the object it names. The object is the
+    only place they are written."""
+    if element.object is None:
+        return
+    obj = objects.get(element.object)
+    if obj is None:
+        r.error(
+            "unknown-object",
+            f"{element.where} › object",
+            f"'{element.id}' is object '{element.object}', which is not in objects.yaml.",
+            element.id,
+        )
+        return
+    if element.type != "?":
+        r.error(
+            "type-set-twice",
+            f"{element.where} › type",
+            f"'{element.id}' gets its type from object '{obj.id}' in objects.yaml. "
+            "Remove 'type' here.",
+            element.id,
+        )
+    if element.size:
+        r.error(
+            "size-set-twice",
+            f"{element.where} › size",
+            f"'{element.id}' gets its size from object '{obj.id}' in objects.yaml. "
+            "Remove 'size' here, or change it there.",
+            element.id,
+        )
+    element.type = obj.type
+    element.size = dict(obj.size)
 
 
 def _read_space(r: Reader, raw: Any, rel: str) -> Space:
@@ -351,9 +394,18 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
         r.needed(f"{where} › back_to", f"Needed: which wall the back of '{eid}' faces.", eid)
         back_to = UNKNOWN_REF
 
+    obj = r.text(data, "object", where, required=False)
+    if obj is None and data.get("type") is None:
+        r.error(
+            "missing-value",
+            f"{where} › type",
+            f"Say what '{eid}' is: 'object' (an entry in objects.yaml) or 'type' (from the "
+            "catalog).",
+            eid,
+        )
     return Element(
         id=eid,
-        type=r.text(data, "type", where) or "?",
+        type=r.text(data, "type", where, required=False) or "?",
         phase=r.text(data, "phase", where),
         mount=mount,
         wall=str(wall) if wall is not None else None,
@@ -365,6 +417,7 @@ def _read_element(r: Reader, raw: Any, where: str) -> Element:
         size=size,
         notes=r.text(data, "notes", where, required=False),
         where=where,
+        object=obj,
     )
 
 

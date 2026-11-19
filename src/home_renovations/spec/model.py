@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from home_renovations.spec.materials import Material, Tile
+    from home_renovations.spec.objects import InventoryObject
     from home_renovations.spec.studies import Study
 
 ALONG_FROM = ("left-corner", "right-corner")
@@ -122,6 +123,7 @@ class Element:
     size: dict[str, float | None]
     notes: str | None
     where: str
+    object: str | None = None  # an entry in objects.yaml, which gives type, size, materials
 
 
 @dataclass(frozen=True)
@@ -213,6 +215,7 @@ class Renovation:
     spaces: list[Space] = field(default_factory=list)
     studies: list[Study] = field(default_factory=list)
     materials: dict[str, Material] = field(default_factory=dict)
+    objects: dict[str, InventoryObject] = field(default_factory=dict)
 
     @property
     def tiles(self) -> dict[str, Tile]:

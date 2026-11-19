@@ -1,0 +1,20 @@
+# Built-in looks for renders: how a surface appears when no material from the
+# renovation's inventory is chosen for it. Catalog types and their parts name a look.
+#
+# color: base color as linear RGB (0..1). roughness: 0 is a mirror, 1 is chalk.
+# metallic, transmission (see-through), emission (glow strength): 0 when left out.
+looks:
+  wall: { color: [0.78, 0.76, 0.72], roughness: 0.8 }
+  ceiling: { color: [0.85, 0.85, 0.85], roughness: 0.9 }
+  subfloor: { color: [0.62, 0.50, 0.36], roughness: 0.7 }
+  porcelain: { color: [0.93, 0.93, 0.92], roughness: 0.12 }
+  white-paint: { color: [0.86, 0.86, 0.84], roughness: 0.35 }
+  wood: { color: [0.45, 0.30, 0.18], roughness: 0.5 }
+  stone: { color: [0.80, 0.80, 0.78], roughness: 0.25 }
+  chrome: { color: [0.90, 0.90, 0.90], roughness: 0.1, metallic: 1.0 }
+  glass: { color: [0.80, 0.90, 0.95], roughness: 0.05, transmission: 0.9 }
+  mirror: { color: [0.92, 0.92, 0.92], roughness: 0.02, metallic: 1.0 }
+  light: { color: [1.0, 0.95, 0.85], roughness: 0.5, emission: 8.0 }
+  framing: { color: [0.76, 0.62, 0.42], roughness: 0.8 }
+  dark: { color: [0.05, 0.05, 0.05], roughness: 0.6 }
+  neutral: { color: [0.70, 0.70, 0.70], roughness: 0.6 }

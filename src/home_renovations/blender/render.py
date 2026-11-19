@@ -7,27 +7,13 @@ may be used here.
 """
 
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
-
-# name: (base color RGB, roughness, metallic, emission strength)
-MATERIALS = {
-    "wall": ((0.78, 0.76, 0.72), 0.8, 0.0, 0.0),
-    "ceiling": ((0.85, 0.85, 0.85), 0.9, 0.0, 0.0),
-    "subfloor": ((0.62, 0.50, 0.36), 0.7, 0.0, 0.0),
-    "porcelain": ((0.93, 0.93, 0.92), 0.12, 0.0, 0.0),
-    "wood": ((0.45, 0.30, 0.18), 0.5, 0.0, 0.0),
-    "stone": ((0.80, 0.80, 0.78), 0.25, 0.0, 0.0),
-    "chrome": ((0.90, 0.90, 0.90), 0.1, 1.0, 0.0),
-    "glass": ((0.80, 0.90, 0.95), 0.05, 0.0, 0.0),
-    "mirror": ((0.92, 0.92, 0.92), 0.02, 1.0, 0.0),
-    "light": ((1.0, 0.95, 0.85), 0.5, 0.0, 8.0),
-    "framing": ((0.76, 0.62, 0.42), 0.8, 0.0, 0.0),
-    "neutral": ((0.70, 0.70, 0.70), 0.6, 0.0, 0.0),
-}
 
 
 def main() -> None:
@@ -44,7 +30,10 @@ def render_run(job, run) -> None:
     scene = bpy.context.scene
     setup_render(scene, job)
     setup_world(scene)
-    apply_materials(run["materials"])
+    apply_materials(run["materials"], run["looks"])
+    replaced = {model["object"] for model in run.get("models", [])}
+    for model in run.get("models", []):
+        add_model(scene, model)
     for light in run.get("lights", []):
         add_area_light(scene, light)
     for surface in run.get("surfaces", []):
@@ -55,10 +44,12 @@ def render_run(job, run) -> None:
         only = set(view["show_only"]) if "show_only" in view else None
         for obj in bpy.data.objects:
             if obj.type == "MESH":
+                name = obj.get("hr_name", obj.name)  # a model takes its item's name
                 obj.hide_render = (
-                    obj.name in hidden
-                    or obj.name.startswith("IfcOpeningElement")
-                    or (only is not None and obj.name not in only)
+                    name in hidden
+                    or name.startswith("IfcOpeningElement")
+                    or (only is not None and name not in only)
+                    or ("hr_name" not in obj and obj.name in replaced)
                 )
         width, height = view.get("resolution", job["resolution"])
         scene.render.resolution_x, scene.render.resolution_y = width, height
@@ -101,29 +92,116 @@ def setup_world(scene) -> None:
     scene.world = world
 
 
-def make_material(name: str):
-    color, roughness, metallic, emission = MATERIALS.get(name, MATERIALS["neutral"])
-    material = bpy.data.materials.get(f"hr-{name}") or bpy.data.materials.new(f"hr-{name}")
+def make_material(key: str, look):
+    """A material from the job's description of an appearance."""
+    name = f"hr-{key}"
+    material = bpy.data.materials.get(name)
+    if material:
+        return material
+    material = bpy.data.materials.new(name)
     material.use_nodes = True
-    bsdf = material.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-    bsdf.inputs["Roughness"].default_value = roughness
-    bsdf.inputs["Metallic"].default_value = metallic
-    if emission:
-        bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
-        bsdf.inputs["Emission Strength"].default_value = emission
-    if name == "glass":
-        bsdf.inputs["Transmission Weight"].default_value = 0.9
+    nodes = material.node_tree.nodes
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*look["color"], 1.0)
+    bsdf.inputs["Roughness"].default_value = look["roughness"]
+    bsdf.inputs["Metallic"].default_value = look["metallic"]
+    bsdf.inputs["Coat Weight"].default_value = look["coat"]
+    if look["transmission"]:
+        bsdf.inputs["Transmission Weight"].default_value = look["transmission"]
+    if look["emission"]:
+        bsdf.inputs["Emission Color"].default_value = (*look["color"], 1.0)
+        bsdf.inputs["Emission Strength"].default_value = look["emission"]
+    if look["image"]:
+        # Photos repeat at their real size, projected onto the item from each side.
+        coords = nodes.new("ShaderNodeTexCoord")
+        mapping = nodes.new("ShaderNodeMapping")
+        width, height = look["image_size"]
+        mapping.inputs["Scale"].default_value = (1 / width, 1 / height, 1 / height)
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = bpy.data.images.load(look["image"], check_existing=True)
+        texture.projection = "BOX"
+        texture.projection_blend = 0.2
+        links = material.node_tree.links
+        links.new(coords.outputs["Object"], mapping.inputs["Vector"])
+        links.new(mapping.outputs["Vector"], texture.inputs["Vector"])
+        links.new(texture.outputs["Color"], bsdf.inputs["Base Color"])
     return material
 
 
-def apply_materials(assignments: dict) -> None:
+def apply_materials(assignments: dict, looks: dict) -> None:
+    """Parts with their own appearance keep it: the model names their material slots
+    after it. Everything else gets its object's appearance."""
     for obj in bpy.data.objects:
         if obj.type != "MESH":
             continue
-        material = make_material(assignments.get(obj.name, "neutral"))
+        smooth(obj.data)
+        slots = [
+            re.sub(r"\.\d{3}$", "", s.material.name) if s.material else ""
+            for s in obj.material_slots
+        ]
+        if slots and all(key in looks for key in slots):
+            for slot, key in zip(obj.material_slots, slots):
+                slot.material = make_material(key, looks[key])
+            continue
+        key = assignments.get(obj.name, "look/neutral")
         obj.data.materials.clear()
-        obj.data.materials.append(material)
+        obj.data.materials.append(make_material(key, looks.get(key, looks["look/neutral"])))
+
+
+def smooth(mesh) -> None:
+    """Curved parts render smooth; edges sharper than 40 degrees stay crisp."""
+    mesh.shade_smooth()
+    mesh.set_sharp_from_angle(angle=math.radians(40))
+
+
+def add_model(scene, model) -> None:
+    """Import a 3D model and fit it to its item: scaled evenly to fit inside the item's
+    size, standing on its bottom, with its back against the item's back. Models face
+    forward along glTF's +Z (OBJ's +Z), which is the item's front."""
+    path = model["path"]
+    before = set(bpy.data.objects)
+    if path.lower().endswith((".glb", ".gltf")):
+        bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.wm.obj_import(filepath=path)
+    meshes = [o for o in set(bpy.data.objects) - before if o.type == "MESH"]
+    for obj in meshes:
+        world = obj.matrix_world.copy()
+        obj.parent = None
+        obj.matrix_world = world
+    for obj in set(bpy.data.objects) - before:
+        if obj.type != "MESH":
+            bpy.data.objects.remove(obj)
+    if not meshes:
+        print(f"MODEL EMPTY {path}")
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in meshes:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    low = Vector([min(c[i] for c in corners) for i in range(3)])
+    high = Vector([max(c[i] for c in corners) for i in range(3)])
+    extent = high - low
+    width, depth, height = model["size"]
+    scale = min(
+        width / max(extent.x, 1e-6), depth / max(extent.y, 1e-6), height / max(extent.z, 1e-6)
+    )
+    # Item coordinates: x to the right, y toward the back, z up; the origin is the middle
+    # of the footprint at the bottom.
+    offset = Vector(((low.x + high.x) / 2, high.y, low.z))
+    for vertex in obj.data.vertices:
+        local = (vertex.co - offset) * scale
+        local.y += depth / 2
+        vertex.co = local
+    x_axis = model["x_axis"]
+    obj.rotation_euler = (0.0, 0.0, math.atan2(x_axis[1], x_axis[0]))
+    obj.location = model["location"]
+    obj["hr_name"] = model["object"]
 
 
 # finish: (roughness, coat weight)

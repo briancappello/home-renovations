@@ -58,8 +58,9 @@ def test_plan_job(tmp_path):
     (run,) = job["runs"]
     views = {v["name"]: v for v in run["views"]}
     assert set(views) == {"cutaway", "plan", "interior"}
-    assert run["materials"]["IfcSanitaryTerminal/tub"] == "porcelain"
-    assert run["materials"]["IfcWall/top"] == "wall"
+    assert run["materials"]["IfcSanitaryTerminal/tub"] == "look/porcelain"
+    assert run["materials"]["IfcWall/top"] == "look/wall"
+    assert run["looks"]["look/porcelain"]["roughness"] < 0.2
     assert views["cutaway"]["hide"] == ["IfcCovering/ceiling"]
 
     eye = [v / render.M for v in views["interior"]["location"][:2]]
@@ -95,4 +96,4 @@ def test_stand_in_light_is_not_reflected_and_cabinet_is_a_mirror(tmp_path):
     job = render.plan_job(scene(tmp_path), Path("model.ifc"), Path("out"))
     (run,) = job["runs"]
     assert all(light["reflected"] is False for light in run["lights"])
-    assert render.TYPE_MATERIALS["recessed-medicine-cabinet"] == "mirror"
+    assert load_catalog()["recessed-medicine-cabinet"].look == "mirror"

@@ -9,6 +9,7 @@ import subprocess
 from importlib import resources
 from pathlib import Path
 
+from home_renovations.construction.appearance import resolve
 from home_renovations.construction.finishes import Surface
 from home_renovations.construction.geometry import Box, Scene, Vec
 
@@ -17,27 +18,6 @@ EYE_HEIGHT = 1600.0
 CORNER_INSET = 300.0
 RESOLUTION = (1600, 1000)
 PERSPECTIVE_RESOLUTION = (1200, 900)
-
-TYPE_MATERIALS = {
-    "alcove-tub": "porcelain",
-    "toilet": "porcelain",
-    "vessel-sink": "porcelain",
-    "vanity-cabinet": "wood",
-    "countertop": "stone",
-    "recessed-medicine-cabinet": "mirror",
-    "sliding-tub-door": "glass",
-    "window": "glass",
-    "faucet": "chrome",
-    "shower-valve-trim": "chrome",
-    "shower-head": "chrome",
-    "tub-spout": "chrome",
-    "towel-bar": "chrome",
-    "toilet-paper-holder": "chrome",
-    "recessed-light": "light",
-    "vanity-light": "light",
-    "blocking": "framing",
-    "door": "wood",
-}
 
 
 def object_name(ifc_class: str, item_id: str) -> str:
@@ -54,17 +34,39 @@ def plan_job(scene: Scene, ifc: Path, out_dir: Path, samples: int = 128) -> dict
 
 
 def plan_run(scene: Scene, ifc: Path, views: list[dict]) -> dict:
-    """Materials and lights for one model, plus the views to render of it."""
+    """Materials, models, and lights for one model, plus the views to render of it.
+
+    `materials` gives each object one appearance. Parts of an item that have their own
+    appearance (see `Box.style`) carry it as the name of their IFC surface style, and
+    `looks` describes every appearance by that name."""
     materials = {}
+    used = set()
     for slab in scene.slabs:
-        material = "ceiling" if slab.id == "ceiling" else "subfloor"
-        materials[object_name(slab.ifc.ifc_class, slab.id)] = material
+        look = "ceiling" if slab.id == "ceiling" else "subfloor"
+        materials[object_name(slab.ifc.ifc_class, slab.id)] = f"look/{look}"
     for box in scene.boxes:
-        if box.kind == "wall":
-            material = "wall"
-        else:
-            material = TYPE_MATERIALS.get(box.type or "", "neutral")
-        materials[object_name(box.ifc.ifc_class, box.id)] = material
+        materials[object_name(box.ifc.ifc_class, box.id)] = (
+            "look/wall" if box.kind == "wall" else box.style()
+        )
+        if box.kind == "element":
+            used.update(box.style(p.surface, p.look) for p in box.shape)
+    used.update(materials.values())
+    used.add("look/neutral")  # for anything else in the model
+    looks = {key: resolve(key, scene.materials) for key in sorted(used)}
+    for look in looks.values():
+        if look["image_size"]:
+            look["image_size"] = _m(look["image_size"])
+    models = [
+        {
+            "object": object_name(box.ifc.ifc_class, box.id),
+            "path": box.model,
+            "location": _m((box.center[0], box.center[1], box.z)),
+            "x_axis": list(box.x_axis),
+            "size": _m((box.width, box.depth, box.height)),
+        }
+        for box in scene.boxes
+        if box.model
+    ]
 
     center, span = _center_and_span(scene)
     lights = [
@@ -90,6 +92,8 @@ def plan_run(scene: Scene, ifc: Path, views: list[dict]) -> dict:
     return {
         "ifc": str(ifc),
         "materials": materials,
+        "looks": looks,
+        "models": models,
         "lights": lights,
         "surfaces": surfaces,
         "views": views,

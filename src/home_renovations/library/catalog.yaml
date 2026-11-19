@@ -9,13 +9,17 @@
 # up: default vertical placement, used when the spec does not give one.
 # fills_opening: the element takes its size from the wall opening it fills.
 # in_wall: wall items that sit inside the wall cavity instead of in front of it.
+# look: how it looks in renders when no material is chosen (a name from looks.yaml).
 # shape: optional parts drawn instead of a plain box, as fractions of the size.
 #   x: left to right, y: back (0) to front (1), z: bottom to top. kind: box | ellipse.
+#   surface: the part's name, which an object's `materials` uses (default: body).
+#   look: this part's own look, instead of the type's.
 # standard_size: a standard part (box, stub-out). Its typical size is not worth asking about.
 
 types:
   alcove-tub:
     label: alcove bathtub
+    look: porcelain
     ifc: { class: IfcSanitaryTerminal, predefined: BATH }
     mount: plan
     oriented: true
@@ -24,6 +28,7 @@ types:
 
   sliding-tub-door:
     label: sliding tub door
+    look: glass
     ifc: { class: IfcDoor, predefined: USERDEFINED, object_type: SlidingTubDoor }
     mount: plan
     oriented: true
@@ -39,18 +44,21 @@ types:
 
   shower-valve-trim:
     label: shower valve handle and trim plate
+    look: chrome
     ifc: { class: IfcValve, predefined: MIXING }
     mount: wall
     size: { width: 7 in, depth: 3 in, height: 7 in }
 
   tub-spout:
     label: tub spout
+    look: chrome
     ifc: { class: IfcSanitaryTerminal, predefined: USERDEFINED, object_type: TubSpout }
     mount: wall
     size: { width: 3 in, depth: 8 in, height: 3 in }
 
   shower-head:
     label: shower head and arm
+    look: chrome
     ifc: { class: IfcSanitaryTerminal, predefined: SHOWER }
     mount: wall
     size: { width: 5 in, depth: 10 in, height: 5 in }
@@ -79,6 +87,7 @@ types:
 
   toilet:
     label: toilet
+    look: porcelain
     ifc: { class: IfcSanitaryTerminal, predefined: TOILETPAN }
     mount: plan
     oriented: true
@@ -90,6 +99,7 @@ types:
 
   vanity-cabinet:
     label: vanity cabinet
+    look: wood
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: VanityCabinet }
     mount: plan
     oriented: true
@@ -97,12 +107,14 @@ types:
 
   countertop:
     label: countertop
+    look: stone
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: Countertop }
     mount: plan
     oriented: true
 
   vessel-sink:
     label: sink that sits on the counter
+    look: porcelain
     ifc: { class: IfcSanitaryTerminal, predefined: WASHHANDBASIN }
     mount: plan
     oriented: true
@@ -112,6 +124,7 @@ types:
 
   faucet:
     label: faucet
+    look: chrome
     ifc: { class: IfcValve, predefined: FAUCET }
     mount: plan
     oriented: true
@@ -119,6 +132,7 @@ types:
 
   recessed-medicine-cabinet:
     label: recessed medicine cabinet
+    look: mirror
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: MedicineCabinet }
     mount: wall
     size: { width: 16 in, depth: 3.5 in, height: 26 in }
@@ -156,6 +170,7 @@ types:
 
   recessed-light:
     label: recessed ceiling light
+    look: light
     ifc: { class: IfcLightFixture, predefined: DIRECTIONSOURCE }
     mount: plan
     size: { width: 6 in, depth: 6 in, height: 6 in }
@@ -163,6 +178,7 @@ types:
 
   vanity-light:
     label: light above the vanity
+    look: light
     ifc: { class: IfcLightFixture, predefined: POINTSOURCE }
     mount: wall
     size: { width: 24 in, depth: 5 in, height: 6 in }
@@ -176,6 +192,7 @@ types:
 
   blocking:
     label: wood blocking between studs
+    look: framing
     ifc: { class: IfcMember, predefined: USERDEFINED, object_type: Blocking }
     mount: wall
     size: { depth: 1.5 in, height: 3.5 in }
@@ -184,24 +201,28 @@ types:
 
   window:
     label: window
+    look: glass
     ifc: { class: IfcWindow, predefined: WINDOW }
     mount: wall
     fills_opening: true
 
   door:
     label: door
+    look: wood
     ifc: { class: IfcDoor, predefined: DOOR }
     mount: wall
     fills_opening: true
 
   towel-bar:
     label: towel bar
+    look: chrome
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: TowelBar }
     mount: wall
     size: { width: 24 in, depth: 3 in, height: 2 in }
 
   toilet-paper-holder:
     label: toilet paper holder
+    look: chrome
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: ToiletPaperHolder }
     mount: wall
     size: { width: 6 in, depth: 4 in, height: 3 in }

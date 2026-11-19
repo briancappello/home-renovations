@@ -151,31 +151,22 @@ def _material(r: Reader, root: Path, mid: str, node: Any) -> Material | None:
             mid,
         )
         finish = None
-    photo = _file(r, root, data.get("photo"), f"{where} › photo", mid)
+    photo = r.file(root, data.get("photo"), f"{where} › photo", mid)
     images = tuple(
         p
         for i in data.get("images") or []
-        if (p := _file(r, root, i, f"{where} › images", mid)) is not None
+        if (p := r.file(root, i, f"{where} › images", mid)) is not None
     )
     thickness = width = None
     if "thickness" in data:
         thickness = r.length(data, "thickness", where, f"the thickness of '{mid}'", mid)
     if "width" in data:
         width = r.length(data, "width", where, f"the joint width of '{mid}'", mid)
-    product = data.get("product")
-    if product is not None and not str(product).startswith(("http://", "https://")):
-        r.error(
-            "bad-material",
-            f"{where} › product",
-            f"'product' is the web address of '{mid}', starting with https://.",
-            mid,
-        )
-        product = None
     return Material(
         id=mid,
         kind=kind,
         label=_optional(data, "label"),
-        product=None if product is None else str(product),
+        product=r.url(data.get("product"), f"{where} › product", mid),
         photo=photo,
         notes=_optional(data, "notes"),
         color=color(r, data, f"{where} › color", f"the color of '{mid}'", mid),
@@ -272,16 +263,6 @@ def color(r: Reader, data: dict, where: str, describe: str, subject: str) -> str
             )
         )
     return text
-
-
-def _file(r: Reader, root: Path, value: Any, where: str, subject: str) -> Path | None:
-    if value is None:
-        return None
-    path = root / str(value)
-    if not path.is_file():
-        r.error("missing-file", where, f"The file {path} does not exist.", subject)
-        return None
-    return path
 
 
 def _optional(data: dict, key: str) -> str | None:

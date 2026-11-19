@@ -30,7 +30,8 @@ from home_renovations.spec.model import (
 from home_renovations.spec.units import format_length
 
 if TYPE_CHECKING:
-    from home_renovations.spec.materials import Tile
+    from home_renovations.spec.materials import Material, Tile
+    from home_renovations.spec.objects import InventoryObject
 
 Vec = tuple[float, float]
 
@@ -80,6 +81,14 @@ class Box:
     fills: str | None = None
     type: str | None = None
     shape: tuple = ()  # library Parts; empty means a plain box
+    look: str = "neutral"  # built-in look for parts without a chosen material
+    materials: tuple[tuple[str, str], ...] = ()  # (part name, material id) from objects.yaml
+    model: str | None = None  # a 3D model file that stands in for the shape in renders
+
+    def style(self, surface: str = "body", look: str | None = None) -> str:
+        """The name of a part's appearance: its chosen material, or else a built-in look."""
+        material = dict(self.materials).get(surface)
+        return f"material/{material}" if material else f"look/{look or self.look}"
 
     @property
     def y_axis(self) -> Vec:
@@ -113,20 +122,33 @@ class Scene:
     boxes: list[Box] = field(default_factory=list)
     surfaces: list[Surface] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    materials: dict[str, Material] = field(default_factory=dict)
 
 
 def build_scenes(renovation: Renovation, catalog: Catalog) -> list[Scene]:
     unit = renovation.default_unit or "in"
-    return [_Builder(space, catalog, unit, renovation.tiles).build() for space in renovation.spaces]
+    scenes = [
+        _Builder(space, catalog, unit, renovation.tiles, renovation.objects).build()
+        for space in renovation.spaces
+    ]
+    for scene in scenes:
+        scene.materials = renovation.materials
+    return scenes
 
 
 class _Builder:
     def __init__(
-        self, space: Space, catalog: Catalog, unit: str, tiles: dict[str, Tile] | None = None
+        self,
+        space: Space,
+        catalog: Catalog,
+        unit: str,
+        tiles: dict[str, Tile] | None = None,
+        objects: dict[str, InventoryObject] | None = None,
     ) -> None:
         self.space = space
         self.catalog = catalog
         self.tiles = tiles or {}
+        self.objects = objects or {}
         self.unit = unit
         self.findings: list[Finding] = []
         self.boxes: dict[str, Box] = {}
@@ -509,6 +531,7 @@ class _Builder:
                 host=opening.host,
                 fills=opening.id,
                 type=ctype.id,
+                **self._appearance(element, ctype),
             )
 
         width, depth, height = self._size(element, ctype)
@@ -534,7 +557,7 @@ class _Builder:
                 height,
                 host=line.id,
                 type=ctype.id,
-                shape=ctype.shape,
+                **self._appearance(element, ctype),
             )
 
         x_axis: Vec = (1.0, 0.0)
@@ -557,8 +580,17 @@ class _Builder:
             depth,
             height,
             type=ctype.id,
-            shape=ctype.shape,
+            **self._appearance(element, ctype),
         )
+
+    def _appearance(self, element: Element, ctype: CatalogType) -> dict:
+        obj = self.objects.get(element.object or "")
+        return {
+            "shape": ctype.shape,
+            "look": ctype.look,
+            "materials": tuple(sorted(obj.materials.items())) if obj else (),
+            "model": str(obj.model) if obj and obj.model else None,
+        }
 
     def _plan_center(self, element: Element, x_axis: Vec, width: float, depth: float) -> Vec:
         plan = element.plan or []
