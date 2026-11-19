@@ -96,4 +96,5 @@ def test_stand_in_light_is_not_reflected_and_cabinet_is_a_mirror(tmp_path):
     job = render.plan_job(scene(tmp_path), Path("model.ifc"), Path("out"))
     (run,) = job["runs"]
     assert all(light["reflected"] is False for light in run["lights"])
-    assert load_catalog()["recessed-medicine-cabinet"].look == "mirror"
+    cabinet = load_catalog()["recessed-medicine-cabinet"]
+    assert next(p for p in cabinet.shape if p.surface == "mirror").look == "mirror"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -24,15 +25,33 @@ class Part:
     """A piece of an item's shape, as fractions of its size. `y` runs from the back (0) to
     the front (1)."""
 
-    kind: str  # box | ellipse
+    kind: str  # see PART_KINDS
     x: tuple[float, float]
     y: tuple[float, float]
     z: tuple[float, float]
     surface: str = "body"  # the name an object's `materials` uses for this part
     look: str | None = None  # built-in look when no material is chosen; default: the type's
+    round: float = 0.0  # mm: corner radius of a box, or of a rect loft or ring
+    axis: str = "z"  # cylinder: the direction it runs
+    profile: str = "ellipse"  # loft and ring: ellipse | rect
+    rings: tuple[tuple[float, float], ...] = ((0.0, 1.0), (1.0, 1.0))  # loft: (height, scale)
+    wall: float = 0.0  # mm: loft and ring are hollow with walls this thick
+    out: tuple[float, float] | None = None  # mm in front of the item's front, instead of y
+
+    @property
+    def in_front(self) -> bool:
+        """The part sits in front of the item, such as a cabinet door on the wall face."""
+        return self.out is not None
 
 
-PART_KINDS = ("box", "ellipse")
+PART_KINDS = ("box", "ellipse", "cylinder", "loft", "ring")
+PART_KEYS = {
+    "box": {"round"},
+    "ellipse": set(),
+    "cylinder": {"axis"},
+    "loft": {"profile", "rings", "round", "wall"},
+    "ring": {"profile", "round", "wall"},
+}
 
 
 @dataclass(frozen=True)
@@ -79,15 +98,47 @@ def _look(type_id: str, look: str | None) -> str | None:
 
 def _part(type_id: str, raw: dict) -> Part:
     kind = raw.get("kind")
+    if kind not in PART_KINDS:
+        raise ValueError(f"catalog type '{type_id}': shape kind must be one of {PART_KINDS}")
+    unknown = raw.keys() - {"kind", "x", "y", "z", "out", "surface", "look"} - PART_KEYS[kind]
+    if unknown:
+        raise ValueError(f"catalog type '{type_id}': a {kind} part has no setting {unknown}")
+    if ("y" in raw) == ("out" in raw):
+        raise ValueError(f"catalog type '{type_id}': give each part either y or out")
+    out = None
+    if "out" in raw:
+        out = tuple(parse_length(v, None) for v in raw["out"])
+        if not 0 <= out[0] < out[1]:
+            raise ValueError(f"catalog type '{type_id}': out must go from near to far")
     ranges = []
     for axis in ("x", "y", "z"):
-        lo, hi = raw[axis]
+        lo, hi = raw.get(axis, (0, 1))
         if not 0 <= lo < hi <= 1:
             raise ValueError(f"catalog type '{type_id}': shape {axis} must be within 0..1")
         ranges.append((float(lo), float(hi)))
-    if kind not in PART_KINDS:
-        raise ValueError(f"catalog type '{type_id}': shape kind must be one of {PART_KINDS}")
-    return Part(kind, *ranges, str(raw.get("surface", "body")), _look(type_id, raw.get("look")))
+    rings = tuple((float(at), float(scale)) for at, scale in raw.get("rings", Part.rings))
+    if (
+        rings[0][0] != 0
+        or rings[-1][0] != 1
+        or any(a[0] >= b[0] for a, b in itertools.pairwise(rings))
+    ):
+        raise ValueError(f"catalog type '{type_id}': loft rings must go up from 0 to 1")
+    if raw.get("axis", "z") not in ("x", "y", "z"):
+        raise ValueError(f"catalog type '{type_id}': cylinder axis must be x, y, or z")
+    if raw.get("profile", "ellipse") not in ("ellipse", "rect"):
+        raise ValueError(f"catalog type '{type_id}': profile must be ellipse or rect")
+    return Part(
+        kind,
+        *ranges,
+        surface=str(raw.get("surface", "body")),
+        look=_look(type_id, raw.get("look")),
+        round=parse_length(raw["round"], None) if "round" in raw else 0.0,
+        axis=raw.get("axis", "z"),
+        profile=raw.get("profile", "ellipse"),
+        rings=rings,
+        wall=parse_length(raw["wall"], None) if "wall" in raw else 0.0,
+        out=out,
+    )
 
 
 def parse_catalog(data: dict) -> Catalog:

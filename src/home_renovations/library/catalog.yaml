@@ -11,7 +11,12 @@
 # in_wall: wall items that sit inside the wall cavity instead of in front of it.
 # look: how it looks in renders when no material is chosen (a name from looks.yaml).
 # shape: optional parts drawn instead of a plain box, as fractions of the size.
-#   x: left to right, y: back (0) to front (1), z: bottom to top. kind: box | ellipse.
+#   x: left to right, y: back (0) to front (1), z: bottom to top.
+#   out: instead of y, distances in front of the item's front face (for an item in the
+#     wall: in front of the studs). Only parts without `out` are cut out of wall tile.
+#   kind: box (round: corner radius) | ellipse | cylinder (axis: x, y, or z)
+#     | loft (cross-sections at `rings: [[height, scale], ...]`, profile: ellipse or rect;
+#       wall: hollow and open at the top) | ring (hollow, open at both ends; wall, profile).
 #   surface: the part's name, which an object's `materials` uses (default: body).
 #   look: this part's own look, instead of the type's.
 # standard_size: a standard part (box, stub-out). Its typical size is not worth asking about.
@@ -25,6 +30,9 @@ types:
     oriented: true
     size: { width: 60 in, depth: 30 in, height: 15 in }
     up: { offset: 0 in, from: subfloor, to: bottom }
+    shape:
+      - { kind: loft, profile: rect, round: 1 in, wall: 3 1/2 in, x: [0, 1], y: [0, 1], z: [0, 1] }
+      - { kind: cylinder, surface: drain, look: chrome, x: [0.06, 0.12], y: [0.42, 0.58], z: [0.23, 0.245] }
 
   sliding-tub-door:
     label: sliding tub door
@@ -48,6 +56,10 @@ types:
     ifc: { class: IfcValve, predefined: MIXING }
     mount: wall
     size: { width: 7 in, depth: 3 in, height: 7 in }
+    shape:
+      - { kind: cylinder, axis: y, x: [0, 1], y: [0, 0.12], z: [0, 1] }               # trim plate
+      - { kind: cylinder, axis: y, x: [0.4, 0.6], y: [0.1, 0.7], z: [0.4, 0.6] }
+      - { kind: box, round: 1/8 in, x: [0.15, 0.85], y: [0.65, 0.85], z: [0.44, 0.56] }  # handle
 
   tub-spout:
     label: tub spout
@@ -55,6 +67,9 @@ types:
     ifc: { class: IfcSanitaryTerminal, predefined: USERDEFINED, object_type: TubSpout }
     mount: wall
     size: { width: 3 in, depth: 8 in, height: 3 in }
+    shape:
+      - { kind: cylinder, axis: y, x: [0.1, 0.9], y: [0.0, 0.85], z: [0.25, 1.0] }
+      - { kind: cylinder, x: [0.15, 0.85], y: [0.72, 1.0], z: [0.0, 0.75] }
 
   shower-head:
     label: shower head and arm
@@ -62,6 +77,10 @@ types:
     ifc: { class: IfcSanitaryTerminal, predefined: SHOWER }
     mount: wall
     size: { width: 5 in, depth: 10 in, height: 5 in }
+    shape:
+      - { kind: cylinder, axis: y, x: [0.3, 0.7], y: [0.0, 0.05], z: [0.5, 0.9] }     # flange
+      - { kind: cylinder, axis: y, x: [0.43, 0.57], y: [0.0, 0.62], z: [0.63, 0.77] } # arm
+      - { kind: loft, x: [0.0, 1.0], y: [0.5, 1.0], z: [0.3, 0.7], rings: [[0, 1.0], [1, 0.45]] }
 
   supply-stub-out:
     label: water supply stub-out
@@ -94,8 +113,15 @@ types:
     size: { width: 15 in, depth: 28 in, height: 30 in }
     up: { offset: 0 in, from: finished-floor, to: bottom }
     shape:
-      - { kind: box, x: [0.0, 1.0], y: [0.0, 0.28], z: [0.5, 1.0] }       # tank
-      - { kind: ellipse, x: [0.06, 0.94], y: [0.18, 1.0], z: [0.0, 0.53] }  # bowl, to the seat
+      # base, narrowing above the floor
+      - { kind: loft, x: [0.2, 0.8], y: [0.3, 0.86], z: [0.0, 0.32], rings: [[0, 1.0], [0.5, 0.8], [1, 0.88]] }
+      # bowl, open at the top
+      - { kind: loft, wall: 1/2 in, x: [0.07, 0.93], y: [0.27, 1.0], z: [0.3, 0.5], rings: [[0, 0.72], [0.6, 0.94], [1, 1.0]] }
+      - { kind: ring, surface: seat, look: white-paint, wall: 1 3/4 in, x: [0.06, 0.94], y: [0.3, 1.0], z: [0.5, 0.535] }
+      - { kind: box, x: [0.3, 0.7], y: [0.12, 0.34], z: [0.3, 0.53] }   # between bowl and tank
+      - { kind: box, round: 1 in, x: [0.04, 0.96], y: [0.02, 0.27], z: [0.53, 0.94] }  # tank
+      - { kind: box, round: 1 in, x: [0.02, 0.98], y: [0.0, 0.29], z: [0.94, 1.0] }    # tank lid
+      - { kind: box, surface: handle, look: chrome, x: [0.07, 0.18], y: [0.27, 0.3], z: [0.86, 0.88] }
 
   vanity-cabinet:
     label: vanity cabinet
@@ -104,6 +130,17 @@ types:
     mount: plan
     oriented: true
     up: { offset: 0 in, from: subfloor, to: bottom }
+    shape:
+      - { kind: box, x: [0.01, 0.99], y: [0.0, 0.88], z: [0.0, 0.11] }     # toe kick, set back
+      - { kind: box, x: [0.0, 1.0], y: [0.0, 0.955], z: [0.11, 1.0] }     # cabinet box
+      - { kind: box, round: 1/8 in, x: [0.008, 0.496], y: [0.955, 0.985], z: [0.79, 0.985] }  # drawers
+      - { kind: box, round: 1/8 in, x: [0.504, 0.992], y: [0.955, 0.985], z: [0.79, 0.985] }
+      - { kind: box, round: 1/8 in, x: [0.008, 0.496], y: [0.955, 0.985], z: [0.125, 0.775] } # doors
+      - { kind: box, round: 1/8 in, x: [0.504, 0.992], y: [0.955, 0.985], z: [0.125, 0.775] }
+      - { kind: cylinder, axis: x, surface: handles, look: chrome, x: [0.2, 0.3], y: [0.985, 1.0], z: [0.875, 0.89] }
+      - { kind: cylinder, axis: x, surface: handles, look: chrome, x: [0.7, 0.8], y: [0.985, 1.0], z: [0.875, 0.89] }
+      - { kind: cylinder, surface: handles, look: chrome, x: [0.468, 0.476], y: [0.985, 1.0], z: [0.53, 0.71] }
+      - { kind: cylinder, surface: handles, look: chrome, x: [0.524, 0.532], y: [0.985, 1.0], z: [0.53, 0.71] }
 
   countertop:
     label: countertop
@@ -111,6 +148,8 @@ types:
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: Countertop }
     mount: plan
     oriented: true
+    shape:
+      - { kind: box, round: 1/4 in, x: [0, 1], y: [0, 1], z: [0, 1] }
 
   vessel-sink:
     label: sink that sits on the counter
@@ -120,7 +159,8 @@ types:
     oriented: true
     size: { width: 16 in, depth: 16 in, height: 6 in }
     shape:
-      - { kind: ellipse, x: [0.0, 1.0], y: [0.0, 1.0], z: [0.0, 1.0] }
+      - { kind: loft, wall: 3/8 in, x: [0, 1], y: [0, 1], z: [0, 1], rings: [[0, 0.5], [0.12, 0.72], [0.4, 0.92], [0.75, 0.99], [1, 1.0]] }
+      - { kind: cylinder, surface: drain, look: chrome, x: [0.44, 0.56], y: [0.44, 0.56], z: [0.055, 0.08] }
 
   faucet:
     label: faucet
@@ -129,14 +169,27 @@ types:
     mount: plan
     oriented: true
     size: { width: 2 in, depth: 6 in, height: 10 in }
+    shape:
+      - { kind: cylinder, x: [0.0, 1.0], y: [0.0, 0.33], z: [0.0, 0.03] }         # base plate
+      - { kind: cylinder, x: [0.2, 0.8], y: [0.067, 0.267], z: [0.0, 0.88] }      # body
+      - { kind: cylinder, axis: y, x: [0.25, 0.75], y: [0.12, 0.96], z: [0.8, 0.88] }  # spout
+      - { kind: cylinder, x: [0.25, 0.75], y: [0.82, 0.98], z: [0.74, 0.84] }    # outlet
+      - { kind: cylinder, x: [0.3, 0.7], y: [0.087, 0.247], z: [0.88, 0.93] }
+      - { kind: box, round: 1/16 in, x: [0.4, 0.6], y: [0.0, 0.22], z: [0.93, 0.97] }  # lever
 
   recessed-medicine-cabinet:
     label: recessed medicine cabinet
-    look: mirror
+    look: white-paint
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: MedicineCabinet }
     mount: wall
-    size: { width: 16 in, depth: 3.5 in, height: 26 in }
+    size: { width: 16 in, depth: 3.5 in, height: 26 in }   # the door; the box is smaller
     in_wall: true
+    shape:
+      # The box sits in the wall recess (about 14 1/4 x 24 1/4 in for this size). The door
+      # sits on the finished wall (board and tile, about 1 in) and covers the cut edge.
+      - { kind: box, x: [0.055, 0.945], y: [0, 1], z: [0.034, 0.966] }
+      - { kind: box, surface: door, round: 1/8 in, x: [0, 1], out: [1 in, 1 5/8 in], z: [0, 1] }
+      - { kind: box, surface: mirror, look: mirror, x: [0.02, 0.98], out: [1 5/8 in, 1 11/16 in], z: [0.015, 0.985] }
 
   electrical-box:
     label: electrical box in the wall
@@ -178,10 +231,17 @@ types:
 
   vanity-light:
     label: light above the vanity
-    look: light
+    look: chrome
     ifc: { class: IfcLightFixture, predefined: POINTSOURCE }
     mount: wall
     size: { width: 24 in, depth: 5 in, height: 6 in }
+    shape:
+      - { kind: box, round: 1/2 in, x: [0.0, 1.0], y: [0.0, 0.12], z: [0.25, 0.75] }  # wall plate
+      - { kind: box, x: [0.1, 0.14], y: [0.1, 0.45], z: [0.45, 0.55] }               # arms
+      - { kind: box, x: [0.86, 0.9], y: [0.1, 0.45], z: [0.45, 0.55] }
+      - { kind: cylinder, axis: x, surface: shade, look: light, x: [0.04, 0.96], y: [0.36, 1.0], z: [0.23, 0.77] }
+      - { kind: cylinder, axis: x, x: [0.0, 0.04], y: [0.34, 1.0], z: [0.21, 0.79] }   # end caps
+      - { kind: cylinder, axis: x, x: [0.96, 1.0], y: [0.34, 1.0], z: [0.21, 0.79] }
 
   exhaust-fan:
     label: exhaust fan
@@ -219,6 +279,10 @@ types:
     ifc: { class: IfcFurniture, predefined: USERDEFINED, object_type: TowelBar }
     mount: wall
     size: { width: 24 in, depth: 3 in, height: 2 in }
+    shape:
+      - { kind: cylinder, axis: y, x: [0.0, 0.08], y: [0.0, 1.0], z: [0.0, 1.0] }
+      - { kind: cylinder, axis: y, x: [0.92, 1.0], y: [0.0, 1.0], z: [0.0, 1.0] }
+      - { kind: cylinder, axis: x, x: [0.04, 0.96], y: [0.5, 0.85], z: [0.33, 0.67] }
 
   toilet-paper-holder:
     label: toilet paper holder
