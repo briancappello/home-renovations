@@ -12,18 +12,21 @@ from home_renovations.spec.loader import load_renovation
 IN = 25.4
 
 MATERIALS = """
-tiles:
+materials:
   marble:
+    kind: tile
     size: { length: 23.62 in, width: 11.81 in }
     thickness: 9.5 mm
     finish: polished
     images: [t/a.jpg, t/b.jpg]
   plank:
+    kind: tile
     size: { length: 47.24 in, width: 7.87 in }
     thickness: 10 mm
     finish: polished
     images: [t/a.jpg]
   mosaic:
+    kind: tile
     mosaic: true
     size: { length: 11.81 in, width: 11.81 in }
     thickness: 8 mm

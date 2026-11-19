@@ -56,6 +56,7 @@ format is in [spec-format.md](spec-format.md).
 | **layer** | Material applied to a face, floor, or ceiling (board, membrane, tile), tagged with a phase. |
 | **opening** | A hole in a wall: door, window, recess. |
 | **element** | Anything placed in or on the room, chosen from the catalog. |
+| **material** | One building material from the renovation's inventory (`materials.yaml`): a tile, paint, countertop slab, grout, and so on. |
 | **finish zone** | An area of a surface with a material or tile pattern. |
 | **pattern** | A reusable tile layout. |
 | **catalog** | Element types with dimensions and their IFC class. |
@@ -123,6 +124,7 @@ Project data lives outside this repository, one folder per house:
     <slug>/
       brief.md                # the user's own words, kept as the source of intent
       renovation.yaml         # phases, spaces touched
+      materials.yaml          # what each building material is (tile, paint, slab, ...)
       spaces/<space>.yaml     # the room spec
       build/                  # generated output (not committed)
 ```

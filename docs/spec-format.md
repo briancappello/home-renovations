@@ -6,6 +6,8 @@ A renovation is a folder:
 <renovation>/
   renovation.yaml
   spaces/<space>.yaml
+  materials.yaml        # optional: what each material is
+  studies.yaml          # optional: design questions with options
 ```
 
 Run `homereno check <renovation>` to validate it. Every problem, missing value, and
@@ -183,28 +185,69 @@ studies:
   choices that depend on each other, such as a light and the cabinet below it.
 - Two studies may not set the same value.
 
-## materials.yaml (optional): the tile inventory
+## materials.yaml (optional): the building-materials inventory
 
-What each tile is, independent of where it goes. Sizes are actual, not nominal.
+What each material is, independent of where it goes: tile, paint, countertop stone, and
+so on. Finishes and objects refer to a material by its name.
 
 ```yaml
-grout: { width: 1/8 in, color: "#bdbab3" }   # default for every tile
-tiles:
+materials:
+  grout:
+    kind: grout
+    width: 1/8 in
+    color: "#bdbab3"
   calacatta-polished:
-    size: { length: 23.62 in, width: 11.81 in }
+    kind: tile
+    label: Calacatta polished porcelain        # optional, for people
+    product: https://example.com/calacatta     # optional: where to buy it
+    photo: sources/tiles/calacatta-box.jpg     # optional: a photo of the product
+    size: { length: 23.62 in, width: 11.81 in } # actual, not nominal
     thickness: 9.5 mm
-    finish: polished                           # polished | matte | glass
+    finish: polished
     images: [sources/tiles/textures/calacatta-1.jpg, ...]   # photos of single tiles
   night-sky-subway:
+    kind: tile
     mosaic: true                               # images show one whole sheet
     size: { length: 11.81 in, width: 11.81 in }
     thickness: 8 mm
     finish: glass
     images: [sources/tiles/textures/night-sky-subway-sheet.jpg]
+  vanity-paint:
+    kind: paint
+    color: ~#3f5a6b                            # rough: not chosen yet
+    sheen: satin
+  quartz-top:
+    kind: slab
+    color: "#f2f0eb"
+    thickness: 1 1/4 in
+    finish: honed
 ```
 
-Each tile in the model picks one of its images, so a few photos give natural variation.
-A mosaic's sheet photo repeats at its real size.
+Every material has a `kind`, and each kind has its own settings:
+
+| Kind | Settings | Finishes |
+|---|---|---|
+| `tile` | `size`, `thickness`, `finish`, `images`, `mosaic`, `grout` | polished, matte, glass |
+| `paint` | `color`, `sheen` | flat, matte, eggshell, satin, semi-gloss, gloss |
+| `slab` (stone or solid-surface countertop) | `color` or `images`, `thickness`, `finish` | polished, honed, matte |
+| `grout` | `width`, `color` | — |
+| `glass` | `color`, `finish` | clear, frosted |
+| `wood` | `color` or `images`, `finish` | matte, satin, gloss |
+| `metal` | `color`, `finish` | polished, brushed, matte |
+| `generic` | `color` and/or `images`, `finish` | matte, satin, polished |
+
+Every kind also takes `label`, `product` (a web address), `photo`, and `notes`.
+
+- Colors are written in quotes as a color code, like `"#3f5a6b"`. Put `~` in front of a
+  color that is a rough choice, or write `TBD`; both are reported until the color is chosen.
+- Each tile in the model picks one of its images, so a few photos give natural variation.
+  A mosaic's sheet photo repeats at its real size.
+- A tile uses the grout named in its `grout:`. A tile without one uses the inventory's only
+  grout, or a 1/8 in gray joint when there is none. With more than one grout, every tile
+  must name its own.
+- Older files listed tiles under `tiles:` and the grout under `grout:`. `homereno check`
+  reports that layout as an error: move each tile under `materials:` with `kind: tile`,
+  and the grout into an entry with `kind: grout`.
 
 ## Finishes: where tile goes
 
@@ -234,6 +277,8 @@ finishes:
     field: { tile: night-sky-subway }
 ```
 
+- `tile:` in a field, border, or band names a material from `materials.yaml`. It must be
+  of kind `tile`, because it is laid out piece by piece.
 - Regions: `walls` (each with optional `start` and `end`, default the corners) between
   `bottom` and `top`; `floor: true`, minus the footprints in `except`; or the back of a
   recess `opening`. Openings and built-in items on the wall are cut out; on walls,

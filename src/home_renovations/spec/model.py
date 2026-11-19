@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from home_renovations.spec.materials import Tile
+    from home_renovations.spec.materials import Material, Tile
     from home_renovations.spec.studies import Study
 
 ALONG_FROM = ("left-corner", "right-corner")
@@ -212,4 +212,9 @@ class Renovation:
     phases: list[str]
     spaces: list[Space] = field(default_factory=list)
     studies: list[Study] = field(default_factory=list)
-    tiles: dict[str, Tile] = field(default_factory=dict)
+    materials: dict[str, Material] = field(default_factory=dict)
+
+    @property
+    def tiles(self) -> dict[str, Tile]:
+        """The materials that can be laid out as tile."""
+        return {m.id: m.tile for m in self.materials.values() if m.tile is not None}

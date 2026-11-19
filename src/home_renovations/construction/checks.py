@@ -77,7 +77,35 @@ def check_renovation(renovation: Renovation, catalog: Catalog) -> list[Finding]:
         for element in space.elements:
             _check_element(ctx, element)
         _check_finished_floor_known(ctx)
+        _check_finish_materials(ctx)
     return findings
+
+
+def _check_finish_materials(ctx: Context) -> None:
+    """Tile layouts need materials of kind tile."""
+    materials = ctx.renovation.materials
+    for finish in ctx.space.finishes:
+        uses = [finish.field.tile] if finish.field else []
+        uses += [f.tile for f in finish.features]
+        for mid in dict.fromkeys(uses):
+            material = materials.get(mid)
+            if material is None:
+                ctx.add(
+                    "unknown-material",
+                    Severity.ERROR,
+                    f"Finish '{finish.id}' uses '{mid}', which is not in materials.yaml.",
+                    finish.id,
+                    finish.where,
+                )
+            elif material.kind != "tile":
+                ctx.add(
+                    "not-a-tile",
+                    Severity.ERROR,
+                    f"Finish '{finish.id}' lays out '{mid}' as tile, but '{mid}' is "
+                    f"{material.kind}, not tile. Choose a material with 'kind: tile'.",
+                    finish.id,
+                    finish.where,
+                )
 
 
 def _check_ids(ctx: Context) -> None:

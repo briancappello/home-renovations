@@ -9,14 +9,19 @@ from home_renovations.spec.loader import load_renovation
 IN = 25.4
 
 MATERIALS = """
-grout: { width: 1/8 in, color: "#bbbbbb" }
-tiles:
+materials:
+  grout:
+    kind: grout
+    width: 1/8 in
+    color: "#bbbbbb"
   marble:
+    kind: tile
     size: { length: 23.62 in, width: 11.81 in }
     thickness: 9.5 mm
     finish: polished
     images: [t/marble.jpg]
   mosaic:
+    kind: tile
     mosaic: true
     size: { length: 11.81 in, width: 11.81 in }
     thickness: 8 mm
