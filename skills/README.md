@@ -31,7 +31,7 @@ needs a rule, add a check to `construction/` and let the skill relay the finding
 | Skill | Purpose |
 |---|---|
 | `renovation-setup` | Create a project folder, run `homereno doctor`, fix what is missing |
-| `renovation-interview` | Guided interview, room by room and wall by wall, that writes `brief.md` and the spec |
+| `renovation-interview` | Guided interview, room by room and wall by wall, that writes `brief.md`, the spec, and the inventories of materials (`materials.yaml`) and things (`objects.yaml`) |
 | `renovation-review` | Walk through findings (decisions and assumptions) one at a time |
 | `renovation-build` | Build the model, drawings, and renders, check them, and present them |
 | `renovation-handoff` | Assemble the per-phase sheet sets for the contractor |
