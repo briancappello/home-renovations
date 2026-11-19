@@ -258,10 +258,12 @@ def _cutouts(builder: _Builder, span: Span) -> list[Polygon]:
         u = (box_.center[0] - span.line.start[0]) * span.line.direction[0] + (
             box_.center[1] - span.line.start[1]
         ) * span.line.direction[1]
-        half = box_.width / 2
-        x0 = span.start + (u - half - span.u0)
-        x1 = span.start + (u + half - span.u0)
-        holes.append(box(x0, box_.z, x1, box_.z + box_.height))
+        # Only what is inside the wall is cut out: a cabinet door in front covers the edge.
+        inside = [p for p in box_.shape if not p.in_front] if box_.kind == "element" else []
+        for x, z in [(p.x, p.z) for p in inside] or [((0, 1), (0, 1))]:
+            x0 = span.start + (u - box_.width / 2 + x[0] * box_.width - span.u0)
+            x1 = span.start + (u - box_.width / 2 + x[1] * box_.width - span.u0)
+            holes.append(box(x0, box_.z + z[0] * box_.height, x1, box_.z + z[1] * box_.height))
     return holes
 
 
@@ -315,18 +317,19 @@ def _wall_point(span: Span, depth: float):
 
 
 def _footprint(item: Box) -> Polygon:
+    """Where the item meets the floor: the parts of its shape that start at the bottom
+    (so tile runs into a cabinet's toe kick), or its whole box."""
     ax, ay = item.x_axis
     bx, by = -ay, ax
     cx, cy = item.center
-    w, d = item.width / 2, item.depth / 2
-    return Polygon(
-        [
-            (cx - ax * w - bx * d, cy - ay * w - by * d),
-            (cx + ax * w - bx * d, cy + ay * w - by * d),
-            (cx + ax * w + bx * d, cy + ay * w + by * d),
-            (cx - ax * w + bx * d, cy - ay * w + by * d),
-        ]
-    )
+    ranges = [(p.x, p.y) for p in item.shape if p.z[0] == 0] or [((0, 1), (0, 1))]
+    rects = []
+    for (x0, x1), (y0, y1) in ranges:
+        # Item coordinates: x from the left, y out from the back (at +depth/2).
+        corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        local = [((x - 0.5) * item.width, (0.5 - y) * item.depth) for x, y in corners]
+        rects.append(Polygon([(cx + ax * u + bx * v, cy + ay * u + by * v) for u, v in local]))
+    return unary_union(rects)
 
 
 def _floor_area(builder: _Builder, except_: list[str]):

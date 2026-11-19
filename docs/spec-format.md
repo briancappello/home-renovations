@@ -149,6 +149,23 @@ has a `phase`. The catalog type decides how it is placed:
   unless the catalog gives a default (for example, a toilet sits on the finished floor).
   Items with a front and back also need `back_to`.
 
+An item that is built into the wall (a recessed medicine cabinet) sits in a `recess`
+opening. Measure the recess from the item, so it follows when the item moves (for
+example in a study):
+
+```yaml
+  - id: med-cab-recess
+    kind: recess
+    width: ~14 1/4 in
+    height: ~24 1/4 in
+    depth: ~3 1/2 in
+    along: { offset: 0 in, from: medicine-cabinet.center, to: center }
+    up: { offset: 0 in, from: medicine-cabinet.center, to: center }
+```
+
+Tile stops at the recess and at the part of the item inside the wall; the item's door
+sits on the finished tile and covers the cut edge.
+
 `size` has `width` (left to right, facing the item), `depth` (out from its back), and
 `height`. Sizes left out use the catalog's typical size and are reported as assumptions.
 An element that is an `object` takes its type and size from `objects.yaml`, and may not

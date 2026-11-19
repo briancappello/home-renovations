@@ -2,7 +2,8 @@ import textwrap
 
 import pytest
 from PIL import Image
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
+from shapely.ops import unary_union
 
 from home_renovations.construction.finishes import BOARD, FLOOR_SETTING, WALL_SETTING
 from home_renovations.construction.geometry import build_scenes
@@ -362,3 +363,64 @@ def test_earlier_finishes_take_precedence_on_a_wall(tmp_path):
     xs = [x for f in base for x, _, _ in f]
     # The base starts after the leg and a grout joint, not at the cabinet.
     assert min(xs) == pytest.approx((54 + 7.87 + 1 / 8) * IN, abs=0.5)
+
+
+def test_floor_tile_runs_into_a_cabinet_toe_kick(tmp_path):
+    space = SPACE.replace("except: [tub]", "except: [tub, cabinet]").replace(
+        """    size: {width: 60, depth: 30, height: 15}
+finishes:""",
+        """    size: {width: 60, depth: 30, height: 15}
+  - id: cabinet
+    type: vanity-cabinet
+    phase: existing
+    back_to: top
+    plan:
+      - {offset: 0, from: top, to: near-edge}
+      - {offset: 0, from: left, to: near-edge}
+    size: {width: 30, depth: 21, height: 34}
+finishes:""",
+    )
+    scene = make_scene(tmp_path, space)
+    tiled = unary_union(
+        [Polygon([(x, y) for x, y, _ in f]) for s in by_name(scene, "Tile/floor/") for f in s.faces]
+    ).buffer(1)
+    # The cabinet's front is 21 in out from the top wall (y = 60 in); its toe kick is set
+    # back, and tile runs up to it.
+    assert tiled.contains(Point(15 * IN, 39.5 * IN))
+    assert not tiled.contains(Point(15 * IN, 50 * IN))  # under the cabinet
+
+
+def test_wall_tile_stops_at_a_recessed_cabinet_box_not_its_door(tmp_path):
+    space = SPACE.replace(
+        """    size: {width: 60, depth: 30, height: 15}
+finishes:""",
+        """    size: {width: 60, depth: 30, height: 15}
+  - id: cabinet
+    type: recessed-medicine-cabinet
+    phase: existing
+    wall: top
+    along: {offset: 30, from: left-corner, to: center}
+    up: {offset: 40, from: subfloor, to: bottom}
+finishes:
+  - id: splash
+    phase: tile
+    region:
+      walls:
+        - { wall: top }
+      bottom: { offset: 30, from: subfloor }
+      top: ceiling
+    field: { tile: marble, pattern: grid }""",
+    )
+    scene = make_scene(tmp_path, space)
+    # Unfold the top wall: x along it, z up.
+    tiled = unary_union(
+        [
+            Polygon([(x, z) for x, _, z in f])
+            for s in by_name(scene, "Tile/splash/")
+            for f in s.faces
+        ]
+    ).buffer(1)
+    # The 16 x 26 in door covers the edge; the box in the wall is about 14 1/4 x 24 1/4 in.
+    assert not tiled.contains(Point(30 * IN, 53 * IN))  # the recess
+    assert tiled.contains(Point((30 + 7.6) * IN, 53 * IN))  # behind the door's edge
+    assert tiled.contains(Point(30 * IN, 40.6 * IN))
