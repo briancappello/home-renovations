@@ -45,7 +45,8 @@ IMAGE_SIZE = 600.0  # mm: a material photo without a known size repeats this oft
 
 def resolve(key: str, materials: dict[str, Material]) -> dict:
     """Settings for one style key: color (linear RGB), roughness, metallic, transmission,
-    emission, coat, and optionally an image with its real size in millimetres."""
+    emission, coat, specular tint (a metal's highlight color), and optionally an image
+    with the real size it covers in millimetres (across, up)."""
     looks = load_looks()
     source, _, name = key.partition("/")
     if source == "material" and name in materials:
@@ -61,6 +62,7 @@ def _look(look: Look) -> dict:
         "transmission": float(look.get("transmission", 0.0)),
         "emission": float(look.get("emission", 0.0)),
         "coat": 0.0,
+        "specular_tint": [1.0, 1.0, 1.0],
         "image": None,
         "image_size": None,
     }
@@ -70,6 +72,8 @@ def _material(material: Material, looks: dict[str, Look]) -> dict:
     result = _look(looks[KIND_LOOKS[material.kind]])
     if material.color:
         result["color"] = hex_to_linear(material.color)
+    if material.highlight:
+        result["specular_tint"] = hex_to_linear(material.highlight)
     if material.finish in ROUGHNESS:
         result["roughness"] = ROUGHNESS[material.finish]
     if material.finish in ("polished", "gloss", "glass"):
@@ -77,8 +81,8 @@ def _material(material: Material, looks: dict[str, Look]) -> dict:
     if material.images:
         result["image"] = str(material.images[0])
         tile = material.tile
-        size = (tile.length, tile.width) if tile else (IMAGE_SIZE, IMAGE_SIZE)
-        result["image_size"] = list(size)
+        size = (tile.length, tile.width) if tile else material.image_size
+        result["image_size"] = list(size or (IMAGE_SIZE, IMAGE_SIZE))
     return result
 
 

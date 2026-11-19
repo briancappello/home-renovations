@@ -44,12 +44,15 @@ KINDS: dict[str, tuple[set[str], tuple[str, ...]]] = {
         ("polished", "matte", "glass"),
     ),
     "paint": ({"color", "sheen"}, ("flat", "matte", "eggshell", "satin", "semi-gloss", "gloss")),
-    "slab": ({"color", "images", "thickness", "finish"}, ("polished", "honed", "matte")),
+    "slab": (
+        {"color", "images", "image_size", "thickness", "finish"},
+        ("polished", "honed", "matte"),
+    ),
     "grout": ({"width", "color"}, ()),
     "glass": ({"color", "finish"}, ("clear", "frosted")),
-    "wood": ({"color", "images", "finish"}, ("matte", "satin", "gloss")),
-    "metal": ({"color", "finish"}, ("polished", "brushed", "matte")),
-    "generic": ({"color", "images", "finish"}, ("matte", "satin", "polished")),
+    "wood": ({"species", "color", "images", "image_size", "finish"}, ("matte", "satin", "gloss")),
+    "metal": ({"color", "highlight", "finish"}, ("polished", "satin", "brushed", "matte")),
+    "generic": ({"color", "images", "image_size", "finish"}, ("matte", "satin", "polished")),
 }
 DEFAULT_GROUT = (3.175, "#bdbab3")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -82,6 +85,9 @@ class Material:
     images: tuple[Path, ...] = ()
     thickness: float | None = None
     width: float | None = None  # grout joint width
+    image_size: tuple[float, float] | None = None  # what one image covers: across, up
+    species: str | None = None  # wood
+    highlight: str | None = None  # metal: the color of its highlights, "#rrggbb"
     tile: Tile | None = None  # set for kind 'tile'
 
 
@@ -157,7 +163,15 @@ def _material(r: Reader, root: Path, mid: str, node: Any) -> Material | None:
         for i in data.get("images") or []
         if (p := r.file(root, i, f"{where} › images", mid)) is not None
     )
-    thickness = width = None
+    thickness = width = image_size = None
+    if "image_size" in data:
+        here = f"{where} › image_size"
+        covered = r.mapping(data["image_size"] or {}, here, {"width", "height"})
+        sides = [
+            r.length(covered, k, here, f"how much of '{mid}' one image shows ({k})", mid)
+            for k in ("width", "height")
+        ]
+        image_size = None if None in sides else (sides[0], sides[1])
     if "thickness" in data:
         thickness = r.length(data, "thickness", where, f"the thickness of '{mid}'", mid)
     if "width" in data:
@@ -174,6 +188,11 @@ def _material(r: Reader, root: Path, mid: str, node: Any) -> Material | None:
         images=images,
         thickness=thickness,
         width=width,
+        image_size=image_size,
+        species=_choice(r, data, "species", f"{where} › species", f"the species of '{mid}'", mid),
+        highlight=color(
+            r, data, f"{where} › highlight", f"the highlight color of '{mid}'", mid, "highlight"
+        ),
     )
 
 
@@ -234,9 +253,11 @@ def _with_tile(
     return Material(**{**material.__dict__, "tile": tile})
 
 
-def color(r: Reader, data: dict, where: str, describe: str, subject: str) -> str | None:
+def color(
+    r: Reader, data: dict, where: str, describe: str, subject: str, key: str = "color"
+) -> str | None:
     """A color written as "#rrggbb". `~` marks a rough choice and `TBD` one not made yet."""
-    value = data.get("color")
+    value = data.get(key)
     if value is None:
         return None
     if is_tbd(value):
@@ -260,6 +281,29 @@ def color(r: Reader, data: dict, where: str, describe: str, subject: str) -> str
                 subject,
                 where,
                 ("Keep this color", "Give the real color"),
+            )
+        )
+    return text
+
+
+def _choice(r: Reader, data: dict, key: str, where: str, describe: str, subject: str) -> str | None:
+    """A choice written in words. `~` marks a rough choice and `TBD` one not made yet."""
+    value = data.get(key)
+    if value is None:
+        return None
+    if is_tbd(value):
+        r.needed(where, f"Needed: {describe}.", subject)
+        return None
+    text = str(value).strip().removeprefix("~").strip()
+    if is_rough(value):
+        r.findings.append(
+            Finding(
+                "rough-value",
+                Severity.ASSUMPTION,
+                f"Rough choice for {describe}: {text}. Confirm it when it is chosen.",
+                subject,
+                where,
+                ("Keep this choice", "Give the real choice"),
             )
         )
     return text

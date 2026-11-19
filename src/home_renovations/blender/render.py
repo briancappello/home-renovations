@@ -106,26 +106,70 @@ def make_material(key: str, look):
     bsdf.inputs["Roughness"].default_value = look["roughness"]
     bsdf.inputs["Metallic"].default_value = look["metallic"]
     bsdf.inputs["Coat Weight"].default_value = look["coat"]
+    # For metals, the specular tint colors the highlights at glancing angles.
+    bsdf.inputs["Specular Tint"].default_value = (*look["specular_tint"], 1.0)
     if look["transmission"]:
         bsdf.inputs["Transmission Weight"].default_value = look["transmission"]
     if look["emission"]:
         bsdf.inputs["Emission Color"].default_value = (*look["color"], 1.0)
         bsdf.inputs["Emission Strength"].default_value = look["emission"]
     if look["image"]:
-        # Photos repeat at their real size, projected onto the item from each side.
-        coords = nodes.new("ShaderNodeTexCoord")
-        mapping = nodes.new("ShaderNodeMapping")
-        width, height = look["image_size"]
-        mapping.inputs["Scale"].default_value = (1 / width, 1 / height, 1 / height)
-        texture = nodes.new("ShaderNodeTexImage")
-        texture.image = bpy.data.images.load(look["image"], check_existing=True)
-        texture.projection = "BOX"
-        texture.projection_blend = 0.2
-        links = material.node_tree.links
-        links.new(coords.outputs["Object"], mapping.inputs["Vector"])
-        links.new(mapping.outputs["Vector"], texture.inputs["Vector"])
-        links.new(texture.outputs["Color"], bsdf.inputs["Base Color"])
+        image = bpy.data.images.load(look["image"], check_existing=True)
+        color = project_image(material.node_tree, image, *look["image_size"])
+        material.node_tree.links.new(color, bsdf.inputs["Base Color"])
     return material
+
+
+def project_image(tree, image, width: float, height: float):
+    """A photo repeating at its real size on every face of an item. The photo's width runs
+    along the item's x (its length) on the top, front, and back, and along y on the ends;
+    its height runs up, or along y on top. Returns the color output."""
+    nodes, links = tree.nodes, tree.links
+
+    def math(operation, a, b=None):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = operation
+        for socket, value in zip(node.inputs, (a, b), strict=False):
+            if value is None:
+                continue
+            if isinstance(value, float | int):
+                socket.default_value = value
+            else:
+                links.new(value, socket)
+        return node.outputs[0]
+
+    coords = nodes.new("ShaderNodeTexCoord")
+    position = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(coords.outputs["Object"], position.inputs[0])
+    absolute = nodes.new("ShaderNodeVectorMath")
+    absolute.operation = "ABSOLUTE"
+    links.new(coords.outputs["Normal"], absolute.inputs[0])
+    normal = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(absolute.outputs[0], normal.inputs[0])
+    x, y, z = (position.outputs[i] for i in range(3))
+    nx, ny, nz = (normal.outputs[i] for i in range(3))
+
+    def face(u, v):
+        combine = nodes.new("ShaderNodeCombineXYZ")
+        links.new(math("DIVIDE", u, width), combine.inputs[0])
+        links.new(math("DIVIDE", v, height), combine.inputs[1])
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        texture.extension = "REPEAT"
+        links.new(combine.outputs[0], texture.inputs["Vector"])
+        return texture.outputs["Color"]
+
+    def mix(factor, a, b):
+        node = nodes.new("ShaderNodeMix")
+        node.data_type = "RGBA"
+        links.new(factor, node.inputs["Factor"])
+        sockets = [s for s in node.inputs if s.type == "RGBA"]
+        links.new(a, sockets[0])
+        links.new(b, sockets[1])
+        return next(s for s in node.outputs if s.type == "RGBA")
+
+    sides = mix(math("GREATER_THAN", ny, nx), face(y, z), face(x, z))
+    return mix(math("GREATER_THAN", nz, math("MAXIMUM", nx, ny)), sides, face(x, y))
 
 
 def apply_materials(assignments: dict, looks: dict) -> None:

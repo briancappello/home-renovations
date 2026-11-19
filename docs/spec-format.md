@@ -250,12 +250,12 @@ Every material has a `kind`, and each kind has its own settings:
 |---|---|---|
 | `tile` | `size`, `thickness`, `finish`, `images`, `mosaic`, `grout` | polished, matte, glass |
 | `paint` | `color`, `sheen` | flat, matte, eggshell, satin, semi-gloss, gloss |
-| `slab` (stone or solid-surface countertop) | `color` or `images`, `thickness`, `finish` | polished, honed, matte |
+| `slab` (stone or solid-surface countertop) | `color` or `images`, `image_size`, `thickness`, `finish` | polished, honed, matte |
 | `grout` | `width`, `color` | — |
 | `glass` | `color`, `finish` | clear, frosted |
-| `wood` | `color` or `images`, `finish` | matte, satin, gloss |
-| `metal` | `color`, `finish` | polished, brushed, matte |
-| `generic` | `color` and/or `images`, `finish` | matte, satin, polished |
+| `wood` | `species`, `color` or `images`, `image_size`, `finish` | matte, satin, gloss |
+| `metal` | `color`, `highlight`, `finish` | polished, satin, brushed, matte |
+| `generic` | `color` and/or `images`, `image_size`, `finish` | matte, satin, polished |
 
 Every kind also takes `label`, `product` (a web address), `photo`, and `notes`.
 
@@ -263,6 +263,14 @@ Every kind also takes `label`, `product` (a web address), `photo`, and `notes`.
   color that is a rough choice, or write `TBD`; both are reported until the color is chosen.
 - Each tile in the model picks one of its images, so a few photos give natural variation.
   A mosaic's sheet photo repeats at its real size.
+- On objects, a material's first image repeats at `image_size` (how much one photo shows,
+  like `{ width: 80 cm, height: 80 cm }`; 600 mm when left out). The photo's width runs
+  along the object's width on its top and front, so wood grain that runs across the photo
+  runs along a countertop.
+- `species` (wood) is written in words; like a color, `~` marks a rough choice and `TBD`
+  one not made yet.
+- `highlight` (metal) is the color of the metal's highlights, for example the copper
+  sheen of oil-rubbed bronze over a dark brown `color`.
 - A tile uses the grout named in its `grout:`. A tile without one uses the inventory's only
   grout, or a 1/8 in gray joint when there is none. With more than one grout, every tile
   must name its own.

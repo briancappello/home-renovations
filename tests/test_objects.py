@@ -23,6 +23,15 @@ materials:
   quartz:
     kind: slab
     color: "#f2f0eb"
+  bronze:
+    kind: metal
+    color: "#2a1d16"
+    highlight: "#b5733f"
+    finish: satin
+  oak:
+    kind: wood
+    images: [models/oak.jpg]
+    image_size: { width: 80 cm, height: 40 cm }
 """
 
 OBJECTS = """
@@ -30,6 +39,7 @@ objects:
   my-toilet:
     type: toilet
     label: Two-piece toilet
+    materials: { handle: bronze }
     size: { width: 15 in, depth: ~28 in, height: TBD }
   my-vanity:
     type: vanity-cabinet
@@ -68,6 +78,7 @@ def setup(tmp_path, objects=OBJECTS, space=SPACE):
     (tmp_path / "spaces").mkdir(parents=True)
     (tmp_path / "models").mkdir()
     (tmp_path / "models" / "vanity.glb").write_bytes(b"glTF")
+    (tmp_path / "models" / "oak.jpg").write_bytes(b"jpg")
     (tmp_path / "renovation.yaml").write_text(
         "renovation: test\ndefault_unit: in\nphases: [trim]\nspaces: [room]\n"
     )
@@ -150,6 +161,19 @@ def test_model_and_part_materials_reach_the_render_job(tmp_path):
     assert paint["roughness"] == pytest.approx(0.3)  # satin
     assert paint["color"] == pytest.approx([0.0497, 0.1022, 0.1470], abs=1e-3)
     assert run["looks"]["look/porcelain"]["metallic"] == 0.0
+    bronze = run["looks"]["material/bronze"]
+    assert bronze["metallic"] == 1.0 and bronze["roughness"] == pytest.approx(0.3)
+    assert bronze["specular_tint"][0] > bronze["specular_tint"][2]  # warm highlights
+    assert max(bronze["color"]) < 0.05  # very dark
+
+
+def test_a_photo_repeats_at_the_size_it_shows(tmp_path):
+    from home_renovations.construction.appearance import resolve
+
+    renovation, _ = setup(tmp_path)
+    oak = resolve("material/oak", renovation.materials)
+    assert oak["image"].endswith("oak.jpg")
+    assert oak["image_size"] == pytest.approx([800, 400])
 
 
 def test_each_part_carries_its_appearance_in_the_model(tmp_path):
@@ -165,4 +189,5 @@ def test_each_part_carries_its_appearance_in_the_model(tmp_path):
                 styles.update(s.Name for s in styled.Styles)
         names[product.Name] = styles
     assert "material/cabinet-paint" in names["vanity"]
-    assert names["toilet"] and all(s.startswith("look/") for s in names["toilet"])
+    # The toilet's handle has its chosen material; its other parts keep built-in looks.
+    assert names["toilet"] == {"look/porcelain", "look/white-paint", "material/bronze"}

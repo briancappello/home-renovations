@@ -37,9 +37,17 @@ materials:
   brass:
     kind: metal
     finish: brushed
+  bronze:
+    kind: metal
+    color: "#2a1d16"
+    highlight: "#b5733f"
+    finish: satin
   oak:
     kind: wood
     color: TBD
+    species: ~white oak
+    images: [t/a.jpg]
+    image_size: { width: 80 cm, height: 80 cm }
   mirror-glass:
     kind: glass
   plain:
@@ -90,6 +98,7 @@ def test_every_kind_loads(tmp_path):
         "cabinet-paint": "paint",
         "quartz": "slab",
         "brass": "metal",
+        "bronze": "metal",
         "oak": "wood",
         "mirror-glass": "glass",
         "plain": "generic",
@@ -98,6 +107,9 @@ def test_every_kind_loads(tmp_path):
     assert m["quartz"].thickness == pytest.approx(1.25 * IN)
     assert m["quartz"].photo == tmp_path / "t" / "a.jpg"
     assert m["marble"].product == "https://example.com/marble"
+    assert m["bronze"].highlight == "#b5733f" and m["bronze"].finish == "satin"
+    assert m["oak"].species == "white oak"
+    assert m["oak"].image_size == pytest.approx((800, 800))
     # Only tile-kind materials can be laid out as tile.
     assert set(renovation.tiles) == {"marble"}
     # The inventory's only grout is used for tiles that do not name one.
@@ -111,6 +123,8 @@ def test_rough_and_missing_colors_are_reported(tmp_path):
     assert rough and "#3f5a6b" in rough[0].summary
     needed = [f for f in findings if f.severity == Severity.NEEDED and f.subject == "oak"]
     assert needed and "color" in needed[0].summary
+    species = [f for f in findings if f.where == "materials.yaml › oak › species"]
+    assert species and species[0].id == "rough-value" and "white oak" in species[0].summary
 
 
 def test_bad_settings_are_reported(tmp_path):
